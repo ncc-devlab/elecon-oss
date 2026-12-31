@@ -1,0 +1,18 @@
+Documentation License & Trademark Notice
+========================================
+
+1. Documentation (docs/)
+   Unless otherwise noted, documentation files under `docs/` are licensed under
+   Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+   (CC BY-NC-SA 4.0).
+   Full text: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+
+2. Code, Contracts & Templates
+   Files under `contract/`, `templates/`, and `stdlib/` are licensed under the
+   MIT License (see ./LICENSE). Third-party notices for `stdlib/` are provided
+   in `stdlib/THIRD_PARTY_NOTICES.txt`.
+
+3. Trademark & Brand Reservation
+   The "Elecon" name, logo, app icon, and the `elecon.app` domain identity are
+   reserved and are NOT granted under either the MIT or CC BY-NC-SA 4.0 license.
+   Forks or derivative distributions must not imply official endorsement by Elecon.

@@ -1,0 +1,2537 @@
+# Elecon Docs (Full Context)
+
+> Source: https://docs.elecon.app · elecon-script/1 · sdkVersion = 1 · schemaVersion = "1.0"
+
+---
+
+<!-- 文档导航: https://docs.elecon.app/guide/ -->
+
+# Elecon 脚本作者 Wiki
+
+学校脚本作者使用 `@elecon/sdk`（`defineAdapter`、`defineVariants`、`defineAccount`、`defineSession`、`defineTunnel` 等）配合标准 TypeScript/ES 模块与 `async/await` 编写学校协议，无需手写冗长 `manifest.json`，由 `elecon build`自动完成按需分块打包、多语言 `locales/*.json` 聚合、显式权限静态核对与 Ed25519 签名。当前统一采用 **`elecon-script/1` 签名源码包、`sdkVersion = 1` 与 `schemaVersion = "1.0"`** 单基线。
+
+## 阅读导航
+
+| 主题 | 文档 |
+|---|---|
+| 从零创建、调试并打包第一个脚本 | [快速开始](quick-start.md) · [学校包开发指南](adapters-development.md) |
+| 用户交互时机与宿主调用触发矩阵 | [用户动线与触发逻辑](user-journey.md) |
+| 全局 `elecon` / `ctx` 端口、统一 `fetch`、内置标准库（`elecon:html` / `elecon:net` / `elecon:crypto`）与错误码 | [SDK 与宿主接口](sdk-and-host.md) |
+| `defineAdapter` 能力选项、`defineSetting` 与选项与宿主策略的边界 | [能力选项与设置项](capability-options.md) |
+| 登录流程、保存密码、Cookie 快照与具名会话依赖图 | [登录与凭据](accounts.md) · [账号与具名会话](account-sessions.md) |
+| 标准缓存、`storage.open` / `cache.open`、设置项与存储分层 | [数据与缓存](data.md) |
+| 官方网页交互（`browser.interact`）、HTML 解析与包内本地页面 | [WebView、HTML 解析与包内本地页面](browser.md) |
+| 卡片模板、门户绑定页、动态查询表单与扫码/相机/定位 | [卡片模板目录](cards.md) · [交互与前台输入](interactions.md) |
+| Ed25519 打包签名、展开式包布局、公钥绑定与跨包依赖 | [源码包签名与依赖](package-signing.md) |
+| 真机文件热替换、语义树调试 CLI、脱敏日志与交付检查 | [调试、验证与交付](debugging.md) |
+| 安全四原则、`H / S` 凭据存储与信任边界 | [安全模型与权限边界](security.md) |
+
+精确接口字段始终以 [@elecon/sdk 入口声明](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/index.d.ts)、[SDK 类型声明](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/types.d.ts)、[全局类型](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/globals.d.ts)、[包内页面类型](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/package-page.d.ts)、[包清单 Schema](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-package.schema.json) 及 [领域 Schema](https://github.com/ncc-devlab/elecon-oss/tree/main/contract/schema/) 为准。
+
+---
+
+<!-- 快速开始: https://docs.elecon.app/guide/quick-start -->
+
+# 快速开始：第一张卡片
+
+[返回目录](index.md) · 下一篇：[卡片模板目录](cards.md)
+
+完整学校接入还需对照 [学校包开发指南](adapters-development.md) 与 [用户动线与触发逻辑](user-journey.md)。本页命令均在 **Elecon 仓库根目录**执行。
+
+## 1. 准备环境
+
+在仓库根目录使用 Node.js 20 或以上版本安装 workspace 依赖：
+
+```bash
+npm ci
+```
+
+学校脚本运行在客户端后台独立的 QuickJS 实例中，不提供完整浏览器 DOM 或 Node.js 内置模块。宿主默认注入全局 `elecon`（与能力入参 `ctx` 指向同一调用上下文）、标准 `fetch` / `Request` / `Response` / `Headers` / `AbortController` / `AbortSignal` / `URL` / `URLSearchParams` / `TextEncoder` / `TextDecoder` / `atob` / `btoa`，以及内置虚拟标准库 `elecon:html`、`elecon:net`、`elecon:crypto`；支持范围与限制见 [SDK 与宿主接口](sdk-and-host.md)。
+
+## 2. 使用 `@elecon/sdk` 一键初始化与构建（推荐）
+
+使用内置脚手架在几秒内生成一个完整的类型化学校包工程（零手写 `manifest.json`）：
+
+```bash
+npx elecon init \
+  --dir /tmp/my-school \
+  --id school-demo \
+  --school-id demo \
+  --school-name "示例大学" \
+  --yes
+```
+
+生成的工程包含显式单入口 `elecon.package.ts`、按能力拆分的 `src/*.ts`、扁平多语言字典 `locales/zh.json` 与可直接运行的离线契约测试 `tests/adapter.test.mjs`（基于 `@elecon/sdk/testing` 的 `createAdapterHarness` 与 `@elecon/cli` 的 `loadAdapter` / `validatorFor`；也支持 `--preset blank` 生成离线空骨架）：
+
+```ts
+// elecon.package.ts
+import { defineAdapter } from "@elecon/sdk";
+
+export default defineAdapter({
+  id: "school-demo-undergraduate",
+  version: "0.1.0",
+  schoolId: "demo_undergraduate",
+  name: "示例大学（本科生）",
+  origins: ["https://www.demo.edu.cn"],
+  capabilities: {
+    "notice.list": async (ctx, params) => (await import("./src/notices.js")).listNotices(ctx, params),
+  },
+});
+```
+
+```ts
+// src/notices.ts
+import { type CapabilityFn, errors } from "@elecon/sdk";
+
+const PORTAL_ORIGIN = "https://www.demo.edu.cn";
+
+export const listNotices: CapabilityFn<"notice.list"> = async (_ctx, _params) => {
+  const res = await fetch(`${PORTAL_ORIGIN}/api/notices`, { timeoutMs: 8000 });
+  if (res.status >= 500) throw errors.unavailable({ retryAfter: 60 });
+  if (!res.ok) throw errors.business("portal_closed", "当前无法读取通知列表");
+  const data = await res.json();
+  return { items: data.items };
+};
+```
+
+外部适配器仓（经 npm 安装 `@elecon/sdk` 与 `@elecon/cli`）可直接通过单命令完成全链路校验与单一事实源契约查询：
+
+```bash
+npx elecon schema --list                         # 查全部 40 项 v1.0 能力策略与关联卡片
+npx elecon schema notice.list --example          # 实时生成指定能力的 Schema 与合法示例
+npx elecon sdk-ref                               # 查最新 SDK 构造器、内置标准库与宿主错误码
+npx elecon verify ./my-school --json             # 一键跑完 SDK 同步、编译、AST 权限、QuickJS 兼容、PII/私钥扫描、离线单测与确定性校验
+npx elecon doctor ./my-school --since 1.0.0-alpha.3  # 例如从 1.0.0-alpha.3 升级到 1.0.0-beta.1 后核对版本/契约指纹同步与用法迁移提示
+```
+
+多变体包（如本科生/研究生共享源码）在 `elecon.package.ts` 导出 `defineVariants(["./src/undergraduate.js", "./src/postgraduate.js"])`，各变体文件各自默认导出 `defineAdapter(...)`（无需任何宏或构建时 `define` 替换）。
+
+在仓库根目录直接编译并签发 `.eleconpkg`（自动完成按需动态 `import()` 分块、聚合 `locales/*.json`、静态核对显式 `permissions` 并检测非教育网域名）：
+
+```bash
+npx elecon build --project /tmp/my-school
+```
+
+---
+
+## 3. 底层精简 Manifest 与离线最小示例
+
+若直接测试底层原始包输入（无需 TypeScript 构建步骤），完整离线文件见 [examples/hello/manifest.json](https://github.com/ncc-devlab/elecon-oss/blob/main/docs/guide/examples/hello/manifest.json) 与 [examples/hello/index.js](https://github.com/ncc-devlab/elecon-oss/blob/main/docs/guide/examples/hello/index.js)。当前全仓采用唯一版本基线：`sdkVersion = 1`、能力固定 `schemaVersion = "1.0"`、签名包容器 `elecon-script/1`：
+
+```json
+{
+  "sdkVersion": 1,
+  "id": "wiki.hello",
+  "version": "1.0.0",
+  "schoolId": "wiki-example",
+  "name": "Wiki 离线示例",
+  "network": {
+    "origins": []
+  },
+  "capabilities": [
+    {
+      "id": "generic.section",
+      "credentials": []
+    }
+  ],
+  "cards": [
+    {
+      "type": "generic",
+      "defaultVariant": "regular"
+    }
+  ],
+  "home": [
+    {
+      "capability": "generic.section",
+      "params": {
+        "section": "welcome"
+      },
+      "preload": true
+    }
+  ]
+}
+```
+
+- `capabilities`：仅需声明能力 `id`（输出 Schema 固定为 `elecon.<id>@1.0`，宿主默认缓存 TTL 与预加载策略由 [script-capabilities.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-capabilities.json) 自动提供，凭据并发锁由 `requiredSessions` 传递闭包自动推导）。
+- `cards`：可选的原生卡片默认尺寸建议（省略时宿主按已声明能力自动点亮对应领域卡片）。
+- `home`：仅当需要覆盖宿主默认缓存 `ttlSeconds`、`preload` 或附带默认查询 `params` 时才需声明。
+
+入口模块导出 `capabilities` 对象，键名与能力 `id` 一致：
+
+```js
+export const capabilities = {
+  async "generic.section"(ctx, params = {}) {
+    const section = params.section ?? "welcome";
+    if (section !== "welcome") throw elecon.errors.business("unsupported_section", "不支持的示例分区");
+    return {
+      sectionId: "welcome",
+      title: "开发示例（合成数据）",
+      fields: [
+        { label: "状态", role: "status", value: "脚本已运行" },
+        { label: "示例数量", role: "quantity", value: 1 }
+      ]
+    };
+  }
+};
+```
+
+返回值必须是可序列化的 JSON 数据（对象自有属性值为 `undefined` 时按 `JSON.stringify` 语义自动省略；数组元素 `undefined`、函数、`BigInt`、循环引用或 `NaN`/`Infinity` 仍直接拒绝），经宿主按 [generic.section.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/generic.section.schema.json) 校验后交由原生组件纯文本渲染，不会作为 HTML 解析。
+
+## 4. 打包、导入与查看
+
+在仓库根目录执行开发打包命令：
+
+```bash
+npx elecon build \
+  --manifest docs/wiki/examples/hello/manifest.json \
+  --source docs/wiki/examples/hello/index.js \
+  --out /tmp/wiki-hello.eleconpkg
+```
+
+`scripts:package` 会静态校验 manifest、文件路径与体积上限，并使用指定的私钥（优先读取 `ELECON_SCRIPT_KEY`，否则回退到本地临时 `.elecon/keys/publisher.pem`）签发可直接导入客户端的 `elecon-script/1` 二进制包，全程不执行脚本源码。生产或正式发布请使用仓库外独立私钥并通过 `npx elecon sign build|sign --key <pem>` 显式指定密钥路径。
+
+启动客户端（平台优先级：Android → iOS → Linux / Windows / macOS 桌面端，构建命令见 [仓库首页](quick-start.md)）：
+
+```bash
+cd client
+fvm flutter pub get
+bash tool/with_build_time.sh fvm flutter run
+```
+
+在应用中打开「设置 → 学校脚本」，导入 `/tmp/wiki-hello.eleconpkg`，核对学校、权限与内容摘要 `digest` 后批准安装，并将当前学校切换为 `wiki-example`，即可在首页看到「开发示例」卡片，或在调试工作台手动调用 `generic.section`（参数 `{"section":"welcome"}`）。
+
+## 5. 接入真实学校协议
+
+按学校需求选用 [卡片模板](cards.md) 并补充相应配置：
+- 需要发起 HTTP 请求时，在 `network.origins` 中精确列出 `https://host[:port]`，再使用全局 `fetch`。
+- 需要登录认证时，配置 [账号与凭据](accounts.md) 及 [具名会话依赖图](account-sessions.md)。
+- 需要筛选表单、设备输入或主动提交按钮时，参考 [交互与前台输入](interactions.md) 与 [WebView 与包内本地页面](browser.md)。
+
+仓库内置的最小合成脚手架可直接复制参考：
+
+| 模板 | 用途 |
+|---|---|
+| [标准 JavaScript](https://github.com/ncc-devlab/elecon-oss/blob/main/templates/standard-js/README.md) | 全局 `Request` / `Headers` / `fetch`、`elecon.errors`（`5 + 1` 错误模型）与模块辅助函数 |
+| [HTTP 会话](https://github.com/ncc-devlab/elecon-oss/tree/main/templates/http/) | 从显式共享的 Cookie 快照筛选请求头并发起业务查询 |
+| [浏览器登录](https://github.com/ncc-devlab/elecon-oss/tree/main/templates/browser/) | 可见官方网页登录、多目标 Cookie 采集与 DOM 抽取 |
+| [包内多语言](https://github.com/ncc-devlab/elecon-oss/blob/main/templates/localized/README.md) | `manifest.localization` 字典与 `ctx.i18n` 回退 |
+| [前台签到](https://github.com/ncc-devlab/elecon-oss/blob/main/templates/attendance/README.md) | 扫码、现场拍照、定位与单次签到提交骨架 |
+| [隧道账号](https://github.com/ncc-devlab/elecon-oss/blob/main/templates/tunnel-account/src/index.js) | 纯 JS 应用隧道（`defineTunnel`）与前置会话、自定义固定 CA 声明 |
+| [包内离线资产](https://github.com/ncc-devlab/elecon-oss/blob/main/templates/offline-assets/README.md) | 随包签发二进制权重/词典并通过 `elecon.assets` 分段读取 |
+
+生产学校包的目录组织见 [school-scripts/README.md](https://github.com/ncc-devlab/elecon-adapters)。
+
+## 6. 多文件组织、构建与类型检查
+
+学校源码可按 `src/index.mjs`、`src/auth.mjs`、`src/notices.mjs` 等标准 ES 模块拆分：
+
+```js
+// src/index.mjs
+import { listNotices } from "./notices.mjs";
+export const capabilities = { "notice.list": listNotices };
+```
+
+宿主批准安装后会将包内 `files[]` 按逻辑路径 **1:1 展开到不可变包目录**（详见 [源码包签名与依赖](package-signing.md#展开式落盘布局与路径规则)），因此支持两种构建方式：
+
+1. **直接签入多文件 ESM**：纯 JavaScript 项目无需打包器即可将子模块通过 `--assets` 映射进包内，QuickJS 会按入口模块的真实逻辑路径直接解析 `./` 与 `../` 相对导入。
+2. **使用 `esbuild` 合并构建（推荐用于 TypeScript 或含纯 JS 第三方库的项目）**：若使用 `elecon build`，会自动处理分块与内置标准库 external；若手动调用 `esbuild`，请保留宿主内置模块 `elecon:html`、`elecon:net`、`elecon:crypto` 为 external：
+
+```bash
+./node_modules/.bin/esbuild school-scripts/demo/src/index.ts \
+  --bundle --format=esm --platform=neutral --target=es2022 \
+  --external:elecon:html --external:elecon:net --external:elecon:crypto \
+  --legal-comments=inline --charset=utf8 \
+  --outfile=school-scripts/demo/dist/adapter.mjs
+
+npx elecon build \
+  --manifest school-scripts/demo/manifest.json \
+  --source school-scripts/demo/dist/adapter.mjs \
+  --out /tmp/demo-script.eleconpkg
+```
+
+注意：`elecon` 是宿主注入的全局对象，不要将其写成 `import ... from "elecon"`；依赖 Node 原生模块、动态文件读取或完整浏览器 DOM 的第三方 npm 包即使被 `esbuild` 打包，也无法在 QuickJS 中运行。
+
+编写 TypeScript 时，请使用 `ES2022` 标准库配合 [types.d.ts](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/types.d.ts)、[globals.d.ts](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/globals.d.ts)（包内 HTML 页面另配 [package-page.d.ts](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/package-page.d.ts)），不要引入完整 `dom` 或 `@types/node` 以免掩盖宿主未提供的 API。仓库自带 SDK 类型示例检查命令：
+
+```bash
+npx elecon doctor
+```
+
+更新已安装包时，保持 `id`、`schoolId` 与发布者私钥不变，递增三段非负整数 `version`（如 `1.0.0` → `1.0.1`）后重新打包导入；相同版本号修改任何源码、资产或 manifest 内容都会被宿主拒绝。正式发布密钥管理与跨包依赖声明见 [源码包签名与依赖](package-signing.md)。
+
+---
+
+<!-- 学校包开发指南: https://docs.elecon.app/guide/adapters-development -->
+
+# 学校包开发指南
+
+[返回目录](index.md) · [用户动线与触发逻辑](user-journey.md) · [快速开始](quick-start.md)
+
+本指南面向新学校适配作者与仓内学校脚本维护者。当前全仓采用预发版单基线：签名源码包格式 `elecon-script/1`、宿主 `sdkVersion = 1`、全部领域能力 `schemaVersion = "1.0"`。精确契约定义见 [包清单 Schema](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-package.schema.json)、[能力策略表](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-capabilities.json)、[领域 Schema 目录](https://github.com/ncc-devlab/elecon-oss/tree/main/contract/schema/) 与 [SDK 类型声明](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/types.d.ts)。
+
+## 1. 仓库资产与职责边界
+
+学校专有协议、认证流、业务签名、HTML 选择器与字段归一化全部封装在受信学校脚本包中；客户端宿主负责签名与全文件哈希核验、身份与凭据保护、声明式网络与纯 JS 隧道边界、标准契约校验、原生领域页面及受控网页容器。
+
+| 资产 | 仓库路径 | 用途 |
+|---|---|---|
+| 最小合成模板 | [school-scripts/_template/](https://github.com/ncc-devlab/elecon-oss/blob/main/templates/) | 复制 HTTP、浏览器、签到、隧道、多语言、离线资产等骨架 |
+| 标准库与脚手架 | [school-scripts/README.md](https://github.com/ncc-devlab/elecon-adapters) | 仅含内置 `_stdlib`、`_template` 与 `test-support`（西电 `xidian` 及复旦/交大/清华等官方学校包统一维护在开源仓 `elecon-adapters`，通过 npm `@elecon/sdk` + `@elecon/cli` 开发） |
+| 标准契约与 SDK | [contract/](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/) | 40 项标准能力的输入/输出 JSON Schema 与 TypeScript 声明（`@elecon/sdk` 导出 `defineAdapter`、`defineVariants`、`CapabilityFn<K>` 与 `@elecon/sdk/testing`） |
+| 打包、签名与脱敏工具 | `@elecon/cli` · `elecon scan` | 静态校验、Ed25519 签发与合成夹具隐私扫描 |
+
+## 2. 从学校协议到可安装包
+
+1. **梳理用户入口与副作用边界**：将每项校园业务归类为「只读查询」「账号登录/状态核验」或「前台主动写操作」，对照 [触发矩阵](user-journey.md#2-动作触发与禁止边界矩阵) 映射到已有原生卡片或功能页。`capabilities` 不会凭空生成自定义按钮，manifest 也不存在 `actions` 或 `onClick` 字段。
+2. **对齐标准领域契约**：固定校内实体稳定 ID、金额最小单位（分）、IANA 学校时区、分页游标与缺失值语义。源站未提供的可选字段直接省略，解析异常须抛出 `elecon.errors.invalidResponse()`（源站维护或超时抛 `elecon.errors.unavailable()`），严禁伪造空数组、将未出分成绩填为 `0`、按同名合并不同教师或用当前页条数冒充总条数。
+3. **显式最小化权限与资源声明（`defineAdapter` + 编译器静态核对）**：
+   - `origins` / `tls`：在 `defineAdapter({ origins, tls })` 中显式声明全部 HTTP(S) / WSS 源，支持严格 DNS 标签边界的子域通配（仅禁止顶级/二级公共后缀如 `*.com`、`*.edu.cn`，不对多租户平台设黑名单；`websocketOrigins` 保持精确 `wss://`）。非教育网域名（非 `.edu` / `.edu.<cc>` / `.ac.<cc>`）在打包与安装审查弹窗中会被显著高亮提示；若源站使用自签/校园私有 CA 或偶发过期证书，通过 `tls: [{ origin, pinnedCaAssets | pinnedSha256, allowExpired? }]` 声明显式信任锚；需要校园网内网接入时在包内或跨包声明 `defineTunnel({ id, endpoints, connect })`，并在能力/账号上通过 `tunnel` 引用（跨包写 `{ packageId, tunnelId }` 并配合 `dependencies` 钉扎，亦可搭配 `directProbeOrigin` 或 `tunnelMode: "onDemand"` 先直连探测再按需激活隧道）。
+   - `permissions`：显式声明 `{ browser?, scanner?, tlsNotary?, deviceInputs? }`，编译器在构建时做 AST 静态核对，任何未声明却调用 `ctx.browser` / `ctx.ui.scanQRCode` / `ctx.tlsNotary` / `ctx.ui.pickFile` / `ctx.files` 等宿主端口的代码会直接报 `script_package_permission_undeclared` 阻断打包，杜绝静默猜权限。
+   - `defineAccount` 与 `defineSession`：按 [具名会话依赖图](account-sessions.md) 声明认证前置与能力 `session`（底层 `requiredSessions`）；跨包派生通过顶层 `dependencies` 绑定提供方公钥与兼容版本区间，无需手写 `accounts[].capabilities` / `login` / `status`。
+   - 凭据并发锁与 `datasets`：宿主自动由能力声明的 `requiredSessions` 传递闭包推导凭据并发锁，仅在访问会话外额外凭据时才需补充 `credentials: ["ns/key"]`；`defineDataset` 须显式指定 `kind: "storage" | "cache"`，并通过 `datasets: [myDataset]` 绑定私有数据集以支持安全并行调度。
+4. **编写无跨轮残留的模块实现**：每次能力调用都在全新 QuickJS 实例中运行，内存变量不跨调用保留。标准查询输出由宿主自动缓存；脚本私有派生缓存使用 `elecon.cache.open(id)`，跨升级保留的用户配置使用 `elecon.storage.open(id)`，认证票据使用 `elecon.credentials.open(namespace)`。外部写操作前需持久记录幂等键时，写入凭据库并调用 `await credentials.flush()`。
+5. **离线回归、脱敏夹具与真机走查**：
+   - 浏览器抓包先通过 `npx elecon har inspect <raw.har>` 与 `npx elecon har sanitize <raw.har> --out tests/fixtures/` 在本机剥离 Cookie/Token/个人隐私生成安全夹具（严禁将未脱敏抓包送入公开仓或云端 AI 上下文）；
+   - 使用 `@elecon/sdk/testing` 的 `createAdapterHarness(adapter, { validatorFor })` 编写离线单测（自动强制 `origins` 白名单、QuickJS 严格 JSON 序列化与 `v1.0` Schema 校验），或用 `npx elecon run <dir> <capability> --fixture <routes.json>` / `--live --redact-for-ai` 在本地沙箱试跑；
+   - 运行 `npx elecon verify <dir> --json` 与 `npx elecon doctor <dir>`，通过后打包签发 `.eleconpkg` 导入客户端走查首次加载、缺账号引导、取消、切后台恢复、切换来源与超时未知态。
+   - **SDK 升级演进同步**：升级 `@elecon/sdk` 与 `@elecon/cli` 时保持两者版本一致，升级后执行 `npx elecon doctor --since <旧版本>` 读取来自 `contract/sdk-migrations.json` 的变更提示与静态用法检测，并通过 `npx elecon schema` / `npx elecon sdk-ref` 查询随当前版本打包的最新单一事实源契约。
+
+## 3. 常用高级能力速查
+
+| 业务需求 | Manifest 声明 | 核心实现要点 |
+|---|---|---|
+| 具名会话与跨包派生 | `account.session`（`1.0`）、`accounts[].sessions`、`dependencies` | `status` 仅做无交互核验；跨包 `requires` 写 `{packageId, accountId, sessionId}`；缺根会话时精确引导根账号登录 |
+| 官方网页登录 / 验证码 / MFA | `"browser": true` + 认证/业务 `origins` | 使用 `elecon.browser.interact` 限定注入 origin，返回后独立向业务服务端核验身份，不凭页面跳转或存在 Cookie 直接判定成功 |
+| 受控包内本地页面 | `pages[].template = "package"` + `asset` + 可选 `page.action`（`1.0`） | Android 与 iOS 均支持零外部网络的包内 HTML 页，支持同包静态子资源与 `window.eleconPage` 受控桥接（见 [WebView 与包内本地页面](browser.md#4-包内零出网本地页面template-package)） |
+| 动态筛选表单 | `query.controls`（`1.0`） | 面向 `grades.list` / `classroom.available` 声明控件、级联 `dependsOn` 与可选 `deferred` 延迟加载字段，提交 `{ filters }`（空教室统一返回全天分节 `sections`，不设墙钟或节次范围筛选，详见 [卡片模板目录](cards.md#空教室-classroom-与多日预取-classroomprefetch)） |
+| 学期/周与空教室只读预取 | `query.prefetch`（`1.0`） / `classroom.prefetch`（`1.0`） | `query.prefetch` 为课表/成绩/考试生成最多 24 项可续片计划；`classroom.prefetch` 为空教室生成 1–3 日完整查询计划 |
+| 图书馆馆藏检索与个人资料 | `library.search`（`1.0`） / `profile.me`（`1.0`） | 借阅页同时声明 `library.search` 时自动呈现馆藏书目检索；`profile.me` 提供脱敏学号与院系身份摘要 |
+| 聊天受保护原图加载 | `messages.image`（`1.0`） | 为未撤回的 `kind: "image"` 消息按需拉取 `image/jpeg` 或 `image/png`（`≤ 1 MiB`） |
+| 教师检索、评价阅读与投稿 | `faculty.search` / `faculty.reviews` / `faculty.review.submit`（均 `1.0`） | 详情与评价严格绑定搜索结果的包与 `digest`；投稿使用 `elecon.signing` P-256 签名与 `credentials.flush()` 幂等屏障 |
+
+## 4. 登录、网页交互与前台动作准则
+
+- **标准库优先，禁止重复造轮子**：静态 HTML 解析、表单隐藏字段、表格矩阵与去标签文本提取直接使用 `elecon:html`（`loadHtml` / `find` / `form` / `table` / `htmlToText`，禁止手写 HTML 标签正则，详见 [WebView 与 HTML 解析](browser.md#1-后台静态-html-解析eleconhtml)），Cookie Jar 与多跳重定向直接使用 `elecon:net`，MD5 / SHA / HMAC / PBKDF2 / HKDF / AES（CBC/ECB/CTR/CFB/GCM）及 Base64/Hex 编解码直接使用 `elecon:crypto`（基于 `@noble/hashes` + `@noble/ciphers`），详见 [SDK 与宿主接口](sdk-and-host.md#内置-eleconcrypto-标准加密库)。
+- **账号管理与业务提交严格解耦**：设置页或业务缺态触发的显式登录/退出会先持久清理同校业务缓存；前置或目标账号登录完成后仅更新认证态，绝不自动接续执行包内前台动作（如签到）、评价投稿、空调控制或消息发送。包内页面仅从关联 `page.action`（含其 `requiredSessions`）的已声明账号提供登录入口。
+- **`browser.interact` 页面边界**：`inject` 与 `until` 在匹配精确 `origin` 的主文档内运行，不捕获 QuickJS 闭包，参数通过 `args` 显式传入；`until` 仅做只读完成条件探测，禁止在轮询函数内提交密码或业务写请求。用户在验证中途切到短信/验证器 App 时，宿主保留当前 WebView 与剩余超时预算；离开所属功能页或切换身份则立即销毁页面并取消调用。
+- **签到单次提交与未知态保留**：按「用户手势触发 → 核验会话与活动 → 按需采集扫码/现场照片/定位/用户地点 → 发送一次请求 → 核验源站结果」执行。地点可选择设备当前定位、常用地点或本次手填地址/坐标，设备码可编辑/保存为协议数据；宿主不因模拟或手填位置、设备码额外拦截。二维码仅作为纯文本载荷解析，禁止直接请求二维码内任意外部 URL；请求发出后若遇超时或断网，必须保留 `unknown` 状态供用户核实，禁止盲目重放。特定学校的人工验证码续提（如学习通在同时具备明确挑战响应、独立未签到证据与人工完成回执时的单次续提）作为第三方/社区学校协议分支在对应扩展包中实现。人脸活体不由普通照片模拟。
+
+## 5. 教师检索与评价接入
+
+教师名录检索、评价阅读与评价投稿由三项独立能力组成，可按学校支持情况单独或组合声明：
+
+```json
+{
+  "sdkVersion": 1,
+  "capabilities": [
+    { "id": "faculty.search", "credentials": [] },
+    { "id": "faculty.reviews", "credentials": [] },
+    {
+      "id": "faculty.review.submit",
+      "requiredSessions": [{ "accountId": "school", "sessionId": "ids" }],
+      "credentials": ["school.reviews/identity", "school.reviews/session"]
+    }
+  ]
+}
+```
+
+| 能力 | 输入契约 | 输出与安全要求 |
+|---|---|---|
+| `faculty.search` | [params.faculty.search.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.faculty.search.schema.json) | 返回稳定 `teacherId`，可选附带公开 `email`、`phone`、`officeLocation` 与 `photo`（PNG/JPEG/WebP data URI，单张原始字节 `≤ 512 KiB`）；宿主 UI 不直接请求远端图片 URL |
+| `faculty.reviews` | `teacherId`、`teacherName`，可选分页 `cursor` | 回显 `teacherId`（可选 `teacherName`）、顶层来源 `sourceLabel`/`sourceUrl`、总体评分制 `ratingScale`（`thumbs` / `thumbsNeutral` / `stars5` 含整星 `1–5` 或半星 `0.5–5` / `percent100`）、可选扩展维度声明 `dimensions`（课程难度 `difficulty`、是否愿意再选 `wouldTakeAgain`、受控标签 `tags` 含可选 `minSelect`、已有课程候选 `subjects`）、评价列表（不含单条来源字段，统一归属顶层来源）与可选全量公开统计 `statistics`（含难度均值、愿意再选比例与 `topTags`）；不可加入 `home` 或预取 |
+| `faculty.review.submit` | [params.faculty.review.submit.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.faculty.review.submit.schema.json) | 携带 `teacherId`、`teacherName`、`subject`、`content`、`rating` 及可选 `difficultyScore`、`wouldTakeAgain`、`tags`；回显 `teacherId` 与规范化绑定 `requestId`；明确区分 `pending` / `published` / `rejected` / `hidden` / `deleted` / `unknown`，未知结果锁定表单供用户同键重试 |
+
+第三方与社区扩展包由各自作者按上述标准契约在外部独立仓库通过 `@elecon/sdk` + `@elecon/cli` 构建签发，客户端通过本地 `.eleconpkg` 导入审查使用。
+
+## 6. 交付前检查清单与常用验证命令
+
+- **契约与声明一致性**：manifest 能力列表、参数/输出 Schema、单位、时区与分页边界均有正反合成用例覆盖。
+- **身份与凭据安全**：网络域名与凭据地址声明完整；同主体续期、换号撤销、子会话退出阻断均已验证；夹具 100% 合成或脱敏，通过扫描器检查。
+- **前台交互与防重放**：进入页面或恢复缓存零写请求；双击、取消、退后台、超时未知态均不会触发重复副作用；外部提交前 `credentials.flush()` 失败即刻中止。
+
+```bash
+# 安装最新 SDK 与 CLI（两包保持版本一致）
+npm install -D @elecon/sdk@latest @elecon/cli@latest
+
+# 检查契约同步、过时用法与 QuickJS 兼容性
+npx elecon doctor school-scripts
+
+# 一键运行编译校验、QuickJS 兼容、PII/私钥扫描、离线单测与确定性构建
+npx elecon verify school-scripts/my-school --json
+```
+
+---
+
+<!-- 用户动线与触发矩阵: https://docs.elecon.app/guide/user-journey -->
+
+# 用户动线与触发逻辑
+
+[返回目录](index.md) · [学校包开发指南](adapters-development.md) · [交互与前台输入](interactions.md)
+
+页面展示、安装授权与实际脚本调用遵循独立的门控边界：**页面可以仅渲染本地快照；每次真正拉起 QuickJS 执行脚本前，宿主都会重新复核当前 Profile、学校身份、批准包 `digest`、权限范围与取消状态。**
+
+## 1. 主交互与查询动线
+
+```mermaid
+flowchart TD
+    Start["打开应用或原生快捷入口"] --> Profile["恢复当前 Profile 与 H/S 持久存储"]
+    Profile --> Ready{"持久层就绪且已选学校与启用包?"}
+    Ready -->|否| Setup["显式恢复存储 / 选择学校 / 审查并批准安装 .eleconpkg"]
+    Setup --> Profile
+    Ready -->|是| Home["渲染首页与已绑定页面入口"]
+    Home --> Display["恢复本地可用快照（保留原始获取时间）"]
+    Home --> Preload{"存在 preload=true 的首页只读能力?"}
+    Preload -->|是| Read["按固定来源发起无交互只读查询"]
+    Preload -->|否| Wait["等待用户操作"]
+    Display --> Open["用户进入二级功能页"]
+    Open --> Kind{"页面类型"}
+    Kind -->|标准可缓存查询页| Cache{"当前参数已有本地快照?"}
+    Cache -->|有| Show["立即展示本地快照"]
+    Show --> TTL{"已过 TTL 且允许前台静默刷新?"}
+    TTL -->|是| Silent["发起无交互只读刷新"]
+    TTL -->|否| Wait
+    Cache -->|无| Rule{"该页允许首次进入自动只读加载?"}
+    Rule -->|是| Read
+    Rule -->|否或缺前置条件| Wait
+    Kind -->|教师详情且声明评价阅读| Reviews["按搜索来源读取当前教师评价"]
+    Kind -->|签到页或写操作入口| Wait
+    Wait --> Edit["用户编辑筛选条件或表单草稿"]
+    Edit --> Metadata["按需调用 query.controls 加载级联/延迟选项（不提交业务）"]
+    Metadata --> Click{"用户点击动作"}
+    Click -->|查询 / 刷新 / 翻页| Read
+    Click -->|登录账号| Login["进入声明账号的显式登录流"]
+    Click -->|签到 / 投稿 / 空调控制 / 发消息| Command["捕获参数快照并执行单次主动请求"]
+    Read --> Gate["宿主复核 Profile、学校、来源 digest、预算与前后台状态"]
+    Silent --> Gate
+    Reviews --> Gate
+    Command --> Gate
+    Gate --> Run["后台新建 QuickJS 执行学校处理器"]
+    Run --> Valid{"调用未取消且展示身份未变?"}
+    Valid -->|是| Publish["校验契约 Schema，按能力策略提交数据并更新 UI"]
+    Valid -->|否| Stop["丢弃迟到结果；写操作结果未知时锁定提示，绝不自动重发"]
+    Login --> Wait
+```
+
+## 2. 动作触发与禁止边界矩阵
+
+| 用户事件或系统时机 | 允许触发的行为 | 明确禁止的行为 |
+|---|---|---|
+| 导入或升级 `.eleconpkg` | 暂存验签、全文件 SHA-256 核验、审查权限后原子展开并绑定公钥/`digest` | 安装期执行任何脚本源码；未批准新 `digest` 自动继承执行权 |
+| 渲染首页或调整看板卡片 | 读取本地缓存快照；符合 `home` 声明时发起只读预加载 | 弹登录框、扫码、拍照、发送控制命令、消息发送或评价投稿 |
+| 打开普通二级查询页 | 恢复同身份同来源快照；按页面规则发起首次只读加载或过期静默刷新 | 进入页面即执行任何写命令或跨包回退到未绑定来源 |
+| 编辑筛选条件表单 | 调用同包 `query.controls` 获取级联/延迟字段选项并保存本地草稿 | 用户点击提交按钮前提前触发目标领域查询 |
+| 点击账号登录 / 退出 | 先持久清空同校业务与表单缓存，再执行对应账号/会话登录或退出 | 登录成功后自动补发此前的签到、投稿、控制或聊天发送请求 |
+| 包内本地页面触发动作提交 | 用户手势触发 `window.eleconPage.invoke` 调用同包 `page.action`，按需采集输入并单次提交 | 首页预加载写操作、超时后自动重放提交 |
+| 打开教师详情 / 翻页 / 投稿 | 同搜索来源调用 `faculty.reviews`；点击提交调用 `faculty.review.submit`（同内容重试复用幂等键） | 将 `pending` 视作 `published`；评价持久进入首页缓存；`unknown` 自动重发 |
+| 点击空调控制 / 消息发送 | 单次调用 `climate.command`（脚本内有限只读核实后宿主单次刷新 `climate.status`）或 `messages.send`，凭明确状态核验更新展示 | 重发控制命令；仅凭 HTTP 200 假定设备已生效或消息已落库 |
+| 应用从后台切回前台 | 普通页保留同展示身份的已渲染数据与草稿，按 TTL 重新评估是否新建只读刷新 | 续跑后台取消前的旧 Promise、自动重发写命令、自动重刷教师评价 |
+| 校园卡二维码前台自动续期 | 原生 `CardQrPage` 在仍处于前台时依据 `expiresAt` 定时新建 QuickJS 调用 `card.qr` | 离页或退后台后继续刷新、将二维码落盘缓存或夹带写操作 |
+| 用户开启前台 / Android 后台只读预取 | 在 `H / S` 持久存储、当前 Profile 与有效具名会话就绪时，按 `query.prefetch` / `classroom.prefetch` 执行有界只读计划 | 静默自动提交保存密码、弹出网页验证码/MFA 或夹带任何写操作 |
+
+## 3. 会话核验与人工网页验证动线
+
+```mermaid
+flowchart TD
+    Request["业务查询或显式动作声明 requiredSessions"] --> Verify["展开同包/跨包会话依赖图并核验"]
+    Verify --> Available{"目标会话有效或可无交互 exchange 换票?"}
+    Available -->|是| Business["继续执行当前业务调用"]
+    Available -->|否| Need["精确返回缺失的根账号或目标具名会话入口"]
+    Need --> User["用户主动点击登录"]
+    User --> Clear["递增数据代际并持久清理同校业务与表单缓存"]
+    Clear --> Clean{"缓存清理落盘成功?"}
+    Clean -->|否| End["中止登录并提示存储错误"]
+    Clean -->|是| Account["运行声明的账号/会话获取处理器"]
+    Account --> Method{"认证路径"}
+    Method -->|原生密码框| Password["获取当次密码尝试并提交源站"]
+    Method -->|官方网页登录 / 验证码 / MFA| Web["elecon.browser.interact"]
+    Web --> UserWeb["限定主文档 origin 注入与只读 until 轮询；用户操作页面"]
+    UserWeb --> Outcome{"网页交互结束状态"}
+    Outcome -->|completed 或允许核验的 closed| Destroy["销毁 WebView 并返回待核验材料"]
+    Outcome -->|timedOut 或取消| End
+    Destroy --> Server["向目标服务端独立核验会话有效性与主体 ID"]
+    Password --> Server
+    Server --> Success{"核验结论"}
+    Success -->|仅完成上游根账号| Prerequisite["保存根凭据，提示继续连接目标子账号"]
+    Success -->|目标会话已核验通过| Save["持久化凭据与认证元数据"]
+    Success -->|核验失败| End
+    Save --> Back["返回原功能页，由用户决定下一步查询或操作"]
+    Prerequisite --> Back
+```
+
+## 4. 前后台切换与展示身份失效
+
+```mermaid
+flowchart TD
+    Visible["功能页处于前台"] --> Event{"生命周期或身份事件"}
+    Event -->|应用切入后台| Cancel["取消普通在途调用、排队请求与前台预约（browser.interact 保留至原期限）"]
+    Cancel --> Keep["普通查询页保留当前已验证视图与筛选草稿"]
+    Keep --> Resume["应用回到前台"]
+    Resume --> Same{"展示身份（Profile/学校/身份代际/来源/语言）未变?"}
+    Same -->|否| Revoke["立即清空旧视图并丢弃迟到结果"]
+    Same -->|是| Policy{"页面数据策略"}
+    Policy -->|标准可缓存只读页| Fresh{"本地快照是否已过 TTL?"}
+    Fresh -->|否| Keep
+    Fresh -->|是且允许自动刷新| Refresh["发起新的无交互只读调用"]
+    Refresh --> Result{"刷新结果"}
+    Result -->|成功| New["更新视图与新获取时间"]
+    Result -->|失败| Old["保留原快照与原时间，展示过期/需登录提示"]
+    Policy -->|教师评价与投稿草稿| Retain["保留当前列表与草稿，不自动重拉或重提"]
+    Policy -->|签到 / 二维码 / 消息 / 网页| Special["执行各自专属保活、清除或重连规则"]
+    Event -->|切换 Profile / 换号 / 升级或卸载包| Revoke
+    Event -->|进程冷启动| Cold["从 H/S 凭据库与 state.sqlite/cache.sqlite 恢复静态状态"]
+```
+
+---
+
+<!-- SDK 与宿主接口: https://docs.elecon.app/guide/sdk-and-host -->
+
+# SDK 与宿主接口
+
+[返回目录](index.md) · 相关：[数据与缓存](data.md)、[登录与凭据](accounts.md)、[交互与前台输入](interactions.md)
+
+当前宿主面向 `sdkVersion = 1` 单基线提供统一的 QuickJS ES 模块运行环境。精确类型签名以 [types.d.ts](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/types.d.ts)、[globals.d.ts](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/globals.d.ts)、[stdlib.d.ts](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/stdlib.d.ts) 与 [package-page.d.ts](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/package-page.d.ts) 为准。
+
+## 1. 全局运行环境与标准 Web API
+
+每次脚本调用均在独立新建的 QuickJS 引擎实例中加载入口模块：
+- **宿主上下文**：全局 `elecon` 与能力处理器首参 `ctx` 指向同一调用上下文（`elecon.credentials`、`elecon.accounts`、`elecon.storage`、`elecon.cache`、`elecon.query`、`elecon.ui`、`elecon.browser`、`elecon.websocket`、`elecon.signing`、`elecon.tlsNotary`、`elecon.assets`、`elecon.budget`、`elecon.i18n`、`elecon.errors`，且 `ctx.fetch === globalThis.fetch`）；具体端口是否可用由包 manifest 声明与当前前后台入口共同决定。纯 JS 隧道数据面通过 `defineTunnel({ id, endpoints, connect })` 导出，运行在独立的 24 MiB Worker 上下文中，接收 `ctx.state`（`get`/`set`/`getJSON`/`setJSON`）、`ctx.errors`、`fetch`（统一 Web Fetch 语义，直连）、`socket.openTls`、`now` 与脱敏 `log`。
+- **宿主内置虚拟标准库（`elecon:*`）**：随客户端随包提供、不计入学校脚本包体积，通过标准 ES `import` 按需加载：
+  - `elecon:html`：纯内存 HTML / CSS 选择器与结构化提取库（推荐高层 `loadHtml`、`htmlToText`、链式 `one`/`all`/`has`/`find`/`findAll`/`children`/`next`/`prev`/`closest`、`form()`/`forms()`、`table()`、`readableText()`，同时兼容低层 `parseDocument`、`selectAll`、`domutils` 等），无需拉起 WebView（详见 [WebView 与 HTML 解析](browser.md#1-后台静态-html-解析eleconhtml)）。
+  - `elecon:net`：RFC 语义 Cookie Jar、URL 规范化、表单编码与带重定向/跨域头裁剪的 HTTP 客户端（`createCookieJar`、`createHttpClient(options?)`（默认直接走全局 `fetch`，完整透传 `{ tunnel, timeoutMs, signal }`）、`parseUrl`、`resolveUrl`、`encodeForm` 等）。
+  - `elecon:crypto`：基于业界审计的 `@noble/hashes` + `@noble/ciphers`（MIT，零依赖）构建的标准摘要、MAC、KDF、AES 加解密、CSPRNG `randomBytes(length)` 与 Base64/Hex 编解码原语（详见下方 [内置 `elecon:crypto` 标准加密库](#内置-eleconcrypto-标准加密库)）。
+- **禁止顶层副作用**：模块顶层仅用于定义函数与不可变常量，禁止在模块顶层发起登录、存储修改或外部写请求。
+
+```ts
+import { defineAdapter, errors } from "@elecon/sdk";
+
+const CAMPUS = "https://campus.example.edu";
+
+export default defineAdapter({
+  id: "school-campus-demo",
+  version: "1.0.0",
+  schoolId: "campus_demo",
+  name: "示例大学",
+  origins: [CAMPUS],
+  capabilities: {
+    "notice.list": async => {
+      const url = new URL("/api/notices", CAMPUS);
+      url.searchParams.set("page", "1");
+      const response = await fetch(url, {
+        headers: new Headers({ Accept: "application/json" }),
+        timeoutMs: 8000,
+      });
+      if (response.status >= 500) throw errors.unavailable();
+      if (!response.ok) throw errors.business("notice_http_failed", "通知服务暂不可用");
+      const data = await response.json();
+      return { items: data.items };
+    },
+  },
+});
+```
+
+| 标准全局对象 | 支持能力 | 边界与限制 |
+|---|---|---|
+| `URL` / `URLSearchParams` | 相对路径解析、规范化、查询参数增删改查与迭代、`application/x-www-form-urlencoded` 请求体（由 `flutter_qjs_next` 内置 `JsWebModule.url` 与原生 C UTF-8 编解码提供） | 构造 `URL` 仅做字符串解析，实际出网仍由宿主按 `network.origins` 逐跳校验 |
+| `Headers` | 构造、大小写不敏感读写、迭代、`getSetCookie()` | `Response.headers` 只读；宿主允许读写 `Cookie` 头，不套用浏览器 CORS 裁剪 |
+| `Request` / `fetch`（与 `ctx.fetch` 同一实现） | 接收字符串、`URL` 或 `Request`；支持 `method`、`headers`、`body`（字符串、`URLSearchParams`、`ArrayBuffer`、TypedArray 视图，上限 `1 MiB`）、`redirect`（`follow` / `manual` / `error`）、`signal`，以及 Elecon 扩展 `{ tunnel?: "default" | "direct" | "tunnel", timeoutMs?: number /* 500..30000 */ }` | 无自动 Cookie Jar；拒绝 `CONNECT` / `TRACE` / `TRACK`；`GET` / `HEAD` 不带请求体；不支持 `Blob`、`FormData` 或流式请求体 |
+| `Response` | `status`、`ok`、`url`、`headers`、`type`、`bodyUsed`、`text()`、`json()`、`bytes()`、`arrayBuffer()`、`clone()`、`Response.json()` | 全量缓冲；非空正文只可消费一次（需多次读取请先 `clone()`）；`text()` / `json()` 按 UTF-8 解码，非 UTF-8 响应读 `await response.bytes()` 自行解码 |
+| `AbortController` / `AbortSignal` | `abort(reason?)`、`aborted`、`reason`、`throwIfAborted()`、`onabort`、`addEventListener` / `removeEventListener`、`AbortSignal.abort()` | 不提供 `AbortSignal.timeout()` / `any()` 或 `DOMException`（单请求超时请直接传 `{ timeoutMs }`）；取消仅终止本地等待并丢弃迟到响应，**不保证撤回已发往源站的网络请求** |
+
+### 统一 `fetch`、自定义 TLS 与实时连接
+
+> **选型结论**：全局 `fetch` 与 `ctx.fetch` 是**同一个函数引用**（`ctx.fetch === globalThis.fetch`），完整兼容标准 Web Fetch 与 `{ tunnel, timeoutMs }` 扩展，无需在两套 HTTP 接口间切换。
+
+| 接口 | 说明 |
+|---|---|
+| 统一 `fetch(input, init)` / `ctx.fetch(input, init)` | 支持 `URL` / `Request` / `Headers` / `URLSearchParams` / `AbortSignal` / `response.clone()`，并原生接受 `{ tunnel: "default" | "direct" | "tunnel", timeoutMs: 500..30000 }` 用于校园网直连探测与按需隧道切换 |
+| 声明式自定义 TLS（`defineAdapter({ tls })` / `network.tls[]`） | 面向使用校园私有 CA、叶证书固定或偶发过期证书的 HTTPS 源，强制锚定同包 PEM 资产 `pinnedCaAssets` 或叶 DER `pinnedSha256`（可在此前提下声明 `allowExpired: true`），严禁 `insecureSkipVerify`；安装审查页会显式高危提示，且绝不影响 TLSNotary |
+| `ctx.websocket` | 需在包配置独立声明 `wss://` 源（HTTP `origins` 不授予 WebSocket 权限），单次前台调用最多建立 1 条 TLS 连接、最长 30 秒，禁止自动重连 |
+
+### 内置 `elecon:crypto` 标准加密库
+
+面向高校统一认证（CAS/IDS）、电费、教务、学习通等常见线协议签名与对称加解密，宿主直接内置 `elecon:crypto` 虚拟模块（底层锁定 `@noble/hashes` + `@noble/ciphers`，MIT 许可、纯 ESM、零 Node/DOM 依赖；`elecon build` 会自动将其标为 external，不增加 `.eleconpkg` 体积）：
+
+| 分类 | 导出接口 | 说明 |
+|---|---|---|
+| 哈希摘要 | `sha256` / `sha384` / `sha512` / `sha1` / `md5` 及 `*Hex` 便捷函数 | 均同时接受 `string`（自动 UTF-8）与 `Uint8Array` / `ArrayBuffer` / 字节数组，且保留 `.create()` 流式接口，可直接传入 `hmac`/`pbkdf2`/`hkdf` |
+| MAC 与 KDF | `hmac`、`hmacSha256(Hex)`、`hmacSha1(Hex)`、`hmacSha512(Hex)`、`pbkdf2`、`hkdf` | 与 OpenSSL / RFC 标准逐字节一致 |
+| 对称 AES（128/192/256） | `aesCbcEncrypt/Decrypt`、`aesEcbEncrypt/Decrypt`、`aesCtrEncrypt/Decrypt`、`aesCfbEncrypt/Decrypt`、`aesGcmEncrypt/Decrypt` | 依密钥字节长度（16/24/32）自动选择 AES-128/192/256；CBC/ECB 默认启用 PKCS#7 填充（可传 `{ disablePadding: true }`）；亦直接透出 `@noble/ciphers/aes` 原生工厂 `cbc` / `ecb` / `ctr` / `cfb` / `gcm` |
+| 随机字节与编码工具 | `randomBytes(length)`、`base64Encode` / `base64Decode`、`base64UrlEncode` / `base64UrlDecode`、`bytesToHex` / `hexToBytes`、`utf8ToBytes` / `bytesToUtf8`、`toBytes`、`concatBytes`、`equalBytes` | `randomBytes` 使用宿主密码学安全随机源（CSPRNG）；`base64Decode` / `base64UrlDecode` 严格校验字符集与填充，非法输入抛出 `Error("invalid_base64")` / `Error("invalid_base64url")`；`equalBytes` 为常量时间比较 |
+
+```ts
+import {
+  aesCbcEncrypt,
+  aesEcbEncrypt,
+  base64Encode,
+  hmacSha256Hex,
+  md5Hex,
+  sha256Hex,
+} from "elecon:crypto";
+
+// 例 1：CAS / 电费常见 AES-128-CBC + PKCS7 + Base64 编码
+const cipherB64 = base64Encode(aesCbcEncrypt(payload, saltKey, iv));
+
+// 例 2：学习通 / 教务旧接口 MD5 + AES-128-ECB
+const digest = md5Hex(accountId);
+const deviceCode = base64Encode(aesEcbEncrypt(digest, wireKey));
+
+// 例 3：请求签名（HMAC-SHA256 / SHA-256）
+const signature = hmacSha256Hex(apiSecret, canonicalQuery);
+const bodyHash = sha256Hex(requestBody);
+```
+
+> **安全边界提示**：
+> - `elecon:crypto` 仅用于适配学校服务端要求的协议编码/摘要（例如 CAS 表单加密、`MD5` 参数签名）。**禁止**用 `MD5`/`SHA-1` 或脚本自建对称加密替代宿主 `elecon.credentials` 凭据库保护，**禁止**将 `elecon:crypto` 当作独立服务身份签名替代 `elecon.signing`（P-256 硬件/软件受保护私钥）。
+> - 在 Node 离线单测中使用 `elecon:crypto` / `elecon:net` / `elecon:html` 时，传入 `--import @elecon/cli/register-stdlib` 即可解析为与宿主一致的内置标准库。
+> - 若个别学校需要 `elecon:crypto` 之外的特殊算法（如国密 SM2/SM4、非标准 RSA 填充），仍可在脚本项目内引入许可证兼容的纯 ESM 无依赖库由 `elecon build` 随包打包。
+
+## 2. 请求/响应复制与取消示例
+
+全局 `Request` 与 `Response` 具有标准 `bodyUsed` 消费状态；`fetch(request)` 会消费传入 `Request` 的正文，需在本地检查请求载荷或重复解析响应时应在读取前调用 `clone()`：
+
+```js
+async function inspectResponse{
+  const response = Response.json({ items: [] });
+  const copy = response.clone();
+  const data = await response.json();
+  const rawText = await copy.text();
+  return { count: data.items.length, rawText };
+}
+```
+
+多个并发只读请求可共享同一个 `AbortController`；预取消的 `signal` 不会进入宿主网络层：
+
+```js
+async function fetchWithCancel(signal) {
+  const response = await fetch("https://campus.example.edu/api/notices", { signal });
+  return await response.json();
+}
+```
+
+默认取消原因的 `name` 为 `"AbortError"`；若传入自定义 `abort(reason)`，请对比 `controller.signal.aborted` 与 `controller.signal.reason`。写操作发出后若发生取消或超时，远端状态未知，严禁自动重发。
+
+## 3. 包内只读资产（`elecon.assets`）
+
+随 `elecon-script/1` 签入 `files[]` 的词典、静态表或模型权重，可在运行期通过包内逻辑路径按需读取：
+- `await elecon.assets.stat(path)`：返回 `{ size, sha256 }`。
+- `await elecon.assets.readBytes(path, { offset, length })`：返回独立 `Uint8Array`，单次最多 `1 MiB`，单次调用累计返回上限 `256 MiB`，每次调用占用 1 次宿主桥接预算。
+- `await elecon.assets.readText(path, { offset?, length? })` / `await elecon.assets.readJSON(path)`：便捷 UTF-8 文本与 JSON 读取辅助（底层复用 `readBytes`，受相同 `1 MiB` 单次上限约束）。
+
+完整打包映射与权重读取示例见 [源码包签名与依赖](package-signing.md#随包交付只读资产与模型权重)。
+
+## 4. 有界并发、凭据锁与调用预算
+
+宿主按学校与资源声明调度并发：
+- **引擎与连接池上限**：同一宿主最多并行运行 `4` 个 QuickJS 调用（静默首页预加载最多占 `1` 个）、全局最多 `16` 个在途 HTTP 请求、同 origin 最多 `6` 个、单次脚本调用内最多 `4` 个并发 HTTP 请求。直连传输默认遵循系统 HTTP/SOCKS 代理环境变量/系统代理设置，并在身份切换或会话撤销时隔离连接池。
+- **自动推导与声明式凭据并发锁**：宿主默认自动从能力声明的 `requiredSessions` 传递闭包推导本次调用所需的 `namespace/key` 凭据并发锁；无会话依赖的纯公开能力声明 `credentials: []`（`@elecon/sdk` 自动生成），需访问会话外额外凭据时仅补充 `credentials: ["service.extra/key"]`。地址不相交的调用可并行执行，相同地址跨包串行（运行期越界读写或调用 `credentials.list()` 会立即报 `credential_scope_mismatch`）。账号登录、写命令及省略凭据约束的原始能力保持学校范围独占。
+- **剩余请求预算查询**：`await elecon.budget.remaining()` 返回 `{ requests: number }`，综合反映单次调用桥接上限（常规 20–40 次 / 40 HTTP hops）、页面目录与补全共享预算（80 hops）及同来源 60 秒滚动窗口上限（160 hops）。该返回值不预扣配额，脚本在并发拉取可选详情或头像前应据此自行裁剪批次。
+
+聊天列表增量补全：聊天页可仅实现 `messages.conversations`（`1.0`），并可选实现 `messages.enrich`（`1.0`），接收 `accountId`、`items`（1–8 个会话标识）及可选 `fields`（`title`、`avatarImages`、`hasContent`、`lastMessageAt` 子集），在共享预算内先补文字再补头像（示例见 [message-enrichment.ts](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/examples/message-enrichment.ts)）。
+
+## 5. 独立服务签名（`elecon.signing`）与凭据落盘屏障
+
+面向教师评价投稿等需要与学校主凭据隔离的服务身份场景，宿主提供受保护 P-256 签名端口与持久化屏障：
+- `await elecon.signing.publicKey(key, { namespace, binding })`：生成或读取绑定到 `{ namespace, key, binding }` 的 P-256 密钥对并返回公钥 JWK（返回前确保已持久化；`binding` 最多 1024 字符，应包含已在线核验的主体标识与目标服务 origin，改变 `binding` 会替换旧密钥）。
+- `await elecon.signing.sign(key, message, { namespace, binding })`：对最多 `8192` 字节的 UTF-8 消息生成 SHA-256 / IEEE P1363 格式的 64 字节无填充 `base64url` 签名。签名挑战须先核验受众与时效，且勿将学校密码、Cookie 或 `binding` 原文发往公共服务。
+- `await elecon.credentials.flush()`：在发起不可逆外部提交前，先保存幂等请求记录并调用 `flush()` 强制等待底层 `H / S` 凭据库落盘；若落盘失败则立即中止提交。注意：同校 `namespace` 仍是寻址空间而非包间最小权限沙箱。
+
+## 6. 包内多语言与选校展示分组
+
+脚本可通过 `manifest.localization` 内置多语言字典：
+
+```json
+{
+  "school": {
+    "id": "demo-university",
+    "name": "示例大学",
+    "type": { "id": "undergraduate", "name": "本科生" }
+  },
+  "localization": {
+    "defaultLocale": "zh",
+    "messages": {
+      "zh": { "query.title": "查询条件", "hello": "你好，{name}" },
+      "en": { "query.title": "Query options", "hello": "Hello, {name}" }
+    }
+  }
+}
+```
+
+- `ctx.locale` 为宿主当前请求语言，`ctx.i18n.locale` 为包字典按「精确匹配 → 语言+文字系统 → 基础语言 → `defaultLocale`」解析出的实际语言，`ctx.i18n.t(key, params)` 执行纯文本 `{name}` 占位替换（不支持 ICU 或 HTML）。切换系统/应用语言会取消在途旧调用并按请求语言隔离标准缓存。
+- 可选 `manifest.school` 用于选校列表按大学与培养类型（如本科生/研究生）聚合展示；权限、凭据与缓存隔离边界仍严格以顶层 `schoolId` 为准。
+
+## 7. 结构化错误与取消模型（`elecon.errors`）
+
+宿主按**客户端恢复动作**将脚本可抛错误与用户取消收敛为统一语义构造器与宿主异常识别函数（无需记忆零散魔法字符串）：
+
+| API | 适用场景 | 宿主 UI 与会话恢复行为 |
+|---|---|---|
+| `elecon.errors.authRequired({ account?, session? })` | 未登录、票据失效或业务端要求重认证（可直接传入 `defineSession` / `defineAccount` 返回对象） | 只读非独占能力若指定了 `exchange` 派生子会话，宿主自动重跑一次母会话换票并重试；否则精准弹出对应账号/会话登录引导（写操作绝不自动重放） |
+| `elecon.errors.configRequired({ setting? })` | 缺少校区、学号、设备码等前置配置 | 渲染「前往设置」引导并在批量静默预加载中自动跳过 |
+| `elecon.errors.unavailable({ retryAfter? })` | 学校服务器 `5xx`、教务停机维护或上游超时 | 保留已有缓存快照，非阻断提示「学校服务暂时不可用，请稍后重试」 |
+| `elecon.errors.invalidResponse(reason?)` | 学校页面改版、HTML/JSON 结构与预期不符 | 保留已有缓存快照，提示「学校接口返回格式异常」并记录诊断码 |
+| `elecon.errors.invalidInput(reason?)` | 调用参数不符合本校规则或页面动作未知 | 归类为 `input_invalid_request` |
+| `elecon.errors.timeout(reason?)` / `authTimeout(reason?)` | 脚本自定义轮询/请求超时（`script_timeout`）或网页认证超时（`authentication_timeout`） | 归类为超时并保留旧快照，不误判为崩溃 |
+| `elecon.errors.business(localCode, message?)` | 学校明确业务规则拒绝（如评教未完成、不在选课开放时段） | 归类为 `script_business_error`（附带 `<packageId>:<localCode>`）；优先展示包 `locales` 中的 `"error.<localCode>"` 多语言文案，未提供时回退自动清理控制字符、截断（`≤ 160` 字符）与凭据防泄漏脱敏后的纯文本 `message` |
+| `elecon.errors.cancelled({ reason? })` | 用户在表单弹窗、扫码、拍照/选图/定位或受控网页中主动关闭取消（交互 API 返回 `null` 或 `status: "closed"`） | 归类为 `input_cancelled`，交由宿主统一取消分类处理，替代各包手写取消错误码映射 |
+| `elecon.errors.isHostError(err)` / `isCancelled(err)` / `isTimeout(err)` | 在 `try / catch` 中识别宿主拒绝、取消（`AbortError` / `*_cancelled`，含 `tlsn_cancelled` 与 `app_tunnel_cancelled`）与超时（`*_timeout`） | 命中宿主受控异常或取消时**必须原样 `throw err` 重新抛出**，严禁吞掉或改写为 `authRequired` |
+
+**双模式业务错误示例**：
+- **极简内联文案（适合单语种快速适配）**：
+  ```ts
+  throw elecon.errors.business("evaluation_pending", "请先在教务系统完成本学期评教后再查询成绩");
+  ```
+- **多语言字典优先（适合多语种学校包）**：在 `locales/zh.json` 与 `locales/en.json` 中定义 `"error.evaluation_pending"` 后，脚本直接调用：
+  ```ts
+  throw elecon.errors.business("evaluation_pending");
+  ```
+
+任何未经 `elecon.errors.*` 包装的意外 JS 异常（如 `TypeError`）会被宿主自动拦截并隔离为 `adapter_failed`，原始消息与堆栈仅在脱敏后写入本地调试日志，不会直接暴露给终端用户。完整调试排查见 [调试与交付](debugging.md#3-错误分类与脱敏日志)。
+
+---
+
+<!-- 能力选项与设置项: https://docs.elecon.app/guide/capability-options -->
+
+# 能力选项与设置项
+
+[返回目录](index.md) · 相关：[SDK 类型声明](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/types.d.ts)、[SDK 运行时声明](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/runtime.d.ts)、[能力策略表](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-capabilities.json)、[账号与具名会话](account-sessions.md)、[数据与缓存](data.md)、[交互与前台输入](interactions.md)
+
+`defineAdapter({ capabilities })` 中每项能力有两种写法。直接传入异步函数时只声明能力 id，输出 Schema、默认缓存 TTL、预加载与凭据并发锁全部由宿主按 [script-capabilities.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-capabilities.json) 推导：
+
+```ts
+export default defineAdapter({
+  // ...
+  capabilities: {
+    "notice.list": async (ctx) => ({ items: [] }),
+  },
+});
+```
+
+需要声明会话、数据集、隧道或覆盖推导结果时，传入 `{ ..., run }` 选项对象：
+
+```ts
+export default defineAdapter({
+  // ...
+  capabilities: {
+    "grades.list": {
+      session: schoolSession,
+      datasets: [gradesPrefsDataset],
+      cache: { ttlSeconds: 600, preload: false },
+      controls: async (ctx, params) => ({ title: "筛选", controls: [] }),
+      run: async (ctx, params) => ({ items: [] }),
+    },
+  },
+});
+```
+
+## 1. 选项一览
+
+| 选项 | 写入 manifest 的内容 | 说明 |
+|---|---|---|
+| `session` | `capabilities[].requiredSessions` | 宿主在执行前准备好这些具名会话（含前置隧道与跨包根会话换票）。可传 `defineSession(...)` 结果或 `{ accountId, sessionId }`。 |
+| `account` | `capabilities[].accountId` | 为非 DAG 的门户/服务能力绑定账号（如 `messages.session`）。 |
+| `credentials` | `capabilities[].credentials` | 会话之外额外访问的 `namespace/key` 凭据地址（可传 `defineCredential(...)` 句柄或字符串）。**必须完整**：宿主以此作为该次调用的凭据允许清单与调度锁键，漏声明会在运行期得到 `credential_scope_mismatch`。 |
+| `exclusive` | 省略 `capabilities[].credentials` | 移除该能力的凭据允许清单，授予当前学校 `script2:` 凭据的无限制访问（含 `credentials.list()`），并同时获取 **Profile 级全局互斥引擎锁（`keys: null`）**，执行期间阻塞同 Profile 其他脚本并发。若在非宿主排他能力上同时传 `session` 或显式 `credentials`，此选项不会生效；仓内仅 `xidian/src/login.js` 的登录入口使用。 |
+| `datasets` | `capabilities[].dataAccess` | 该能力实际访问的私有数据集；不相交的数据集调用可并发。 |
+| `origins` | `network.origins`（并入） | 与该能力相关的出网源，与顶层 `defineAdapter({ origins })` 合并去重。 |
+| `tunnel` | `capabilities[].tunnelId` / `tunnelPackageId` | 需要使用的纯 JS 应用隧道（可传同包 `defineTunnel(...)` 结果、同包字符串 id，或跨包 `{ packageId, tunnelId }` 引用）。 |
+| `tunnelMode` | `capabilities[].tunnelMode` | 隧道激活模式：默认 `"required"`（调用前即准备隧道会话）；`"onDemand"` 表示先直连校园网/外部系统 VPN，仅当脚本显式发起 `fetch(url, { tunnel: "tunnel" })` 时才惰性激活隧道（隧道未登录时静默回落为卡片「需要登录」，避免进首页即被 MFA 打断）。 |
+| `directProbeOrigin` | `capabilities[].directProbeOrigin` | 先做无凭据 HTTPS `HEAD` 探测的已批准源；可达则直连，否则回退 `tunnel`。 |
+| `cache` | `home[]` | 覆盖宿主默认 `ttlSeconds` / `preload` / 默认查询 `params`。**仅对策略允许缓存的能力生效**，否则构建会打印告警并忽略。 |
+| `controls` | 合成 `query.controls` | 动态筛选表单钩子。契约的 `target` 目前只允许 `grades.list` 与 `classroom.available`。 |
+| `prefetch` | 合成 `classroom.prefetch` 或 `query.prefetch` | 只读预取规划钩子。挂在 `classroom.available` 上合成前者，挂在其他能力上合成按 `params.target` 分发的后者。 |
+
+## 2. `defineSetting`：包持久设置项
+
+`settings.fields` 让宿主在「设置」中渲染脚本自有的持久配置项，值存放在 `defineDataset({ kind: "storage" })` 声明的数据集里。
+
+```js
+import { defineDataset, defineSetting } from "@elecon/sdk";
+
+export const prefsDataset = defineDataset({
+  id: "checkin-preferences",
+  kind: "storage",
+  maxEntries: 8,
+  maxBytes: 16384,
+});
+
+export const deviceCodeSetting = defineSetting({
+  id: "checkinDeviceCode",
+  dataset: prefsDataset,
+  key: "checkinDeviceCode", // 省略时默认等于 id
+  kind: "text",             // 契约与宿主编辑器目前只支持纯文本
+  label: { zh: "签到设备码", en: "Attendance device code" },
+  description: {
+    zh: "签到提交使用的可编辑设备码（协议设备字符串），与包内页面共享同一记录；可手填或修改。",
+    en: "Editable attendance device code (protocol device string) used for check-in, shared with the in-package page.",
+  },
+  maxBytes: 256,            // 1-1024，宿主默认 1024
+});
+```
+
+约束：
+- `kind` 只能是 `"text"`。`defineSetting` 不接受 `boolean` / `select`、`defaultValue` 或 `options`——契约的 `settings.fields[]` 与宿主都只支持纯文本。
+- `dataset` 必须指向本包已声明且 `kind: "storage"` 的数据集；`storage` 数据集的 `ttlSeconds` 固定为 `null`。
+- 字段 `id` 唯一，`dataset` + `key` 组合也必须唯一。
+- 读取时用 `errors.configRequired({ setting })` 引导用户前往设置；后台预加载遇到未配置会静默跳过。
+
+## 3. 何时用哪种写法
+
+- **绝大多数能力不需要任何选项**：输出 Schema、缓存与凭据锁都由宿主推导。
+- **需要登录的能力**用 `session`（具名会话 DAG），而不是手写 `params.operation` 分发；`account.session` 能力本身会在包声明了会话/隧道/认证时由构建自动补齐，无需作者导出。
+- **需要覆盖默认缓存**才写 `cache`，并且先确认该能力在 [script-capabilities.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-capabilities.json) 中 `cacheable`。
+- **动态筛选与预取**用 `controls` / `prefetch` 钩子，由构建合成 `query.controls` / `query.prefetch` / `classroom.prefetch`，不要手写这些能力的导出。
+
+## 4. 相关错误码
+
+宿主可跨越桥接抛出的完整失败码集合见 [contract/host-error-codes.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/host-error-codes.json)。与本页最相关的几项：
+
+| `code` | 触发原因 |
+|---|---|
+| `credential_scope_mismatch` | 访问了未在 `session.credentials` / `credentials` 中声明的凭据地址，或在声明了会话/凭据的能力中调用 `credentials.list()`。被拒地址会记入 Debug 诊断（`event=credential.denied`）。 |
+| `network_denied` | 目标 URL 超出 `network.origins`（含 `defineAdapter({ origins })` 与能力 `origins` 合并结果）。 |
+| `script_package_permission_undeclared` | 构建期静态检测到调用了未在 `permissions` 声明的 `browser` / `scanner` / `tlsNotary` / `deviceInputs` 宿主端口。 |
+| `capability_not_declared` | 调用了未在入口模块导出的能力。 |
+| `session_dependency_cycle` / `session_handler_missing` | 会话 DAG 成环，或 `verify` / `acquire` 处理器缺失。 |
+
+---
+
+<!-- 登录与凭据: https://docs.elecon.app/guide/accounts -->
+
+# 登录、账号状态与凭据保存
+
+[返回目录](index.md) · 相关：[账号与具名会话](account-sessions.md)、[WebView 与包内本地页面](browser.md)、[SDK 与宿主接口](sdk-and-host.md)
+
+## 登录方式选型
+
+| 场景 | 声明与接口 |
+|---|---|
+| 账号密码登录（支持用户勾选保存密码与网页回退） | `accounts[].authentication` + `elecon.accounts.password` / `completePassword` |
+| 官方登录页含图形验证码、滑块或 MFA | `"browser": true` + `elecon.browser.interact` 打开可见官方网页并在返回后向业务服务端核验 |
+| 仅需临时补充校区、学号等非密码参数 | `elecon.ui.requestInput`（见 [交互与前台输入](interactions.md#3-临时原生输入表单eleconuirequestinput)） |
+| 无交互核验当前账号状态 | 同包 `account.session`（`operation: "status"`），严禁弹窗或自动重提密码 |
+| 校园内网纯 JS 应用隧道接入 | `defineTunnel(...)` 声明 `manifest.tunnels[]` 数据面 + 标准 `defineAccount` / `defineSession` 控制面；能力侧可声明 `tunnelMode: "onDemand"` 先用 `ctx.fetch(url, { tunnel: "direct", timeoutMs })` 自探测校园网/外部系统 VPN，直连不可达时再按需 `{ tunnel: "tunnel" }` 触发静默校验或卡片点击登录，避免进入首页即被 MFA 打断 |
+
+密码输入框默认勾选「下次点登录时自动使用保存的密码」（用户可取消）。仅当本次密码尝试经真实业务核验返回 `authenticated` 且用户保留勾选时，宿主才会持久化该密码；包升级或上次尝试未成功时会重新展示输入框。脚本始终调用前台 `mode: "manual"` 入口。
+
+## 1. 声明账号与登录入口
+
+`accounts` 为可选数组（无需账号可省略）。当包声明了 `account.session` 能力（或使用 `@elecon/sdk` 的 `defineAccount` 自动合成）时，宿主自动将每个账号的登录、状态与可选登出绑定至 `account.session`（参数 `{ account: "<id>", operation: "login" | "status" | "logout" }`），并按能力 `requiredSessions` / `accountId` 自动推导关联能力列表；省略 `name` 与 `instructions` 时优先读取 `locales` 中 `"account.<id>.name"` / `"account.<id>.instructions"`，再回退宿主内置模板：
+
+```json
+{
+  "sdkVersion": 1,
+  "browser": true,
+  "capabilities": [
+    { "id": "grades.list" },
+    { "id": "account.session" }
+  ],
+  "accounts": [
+    {
+      "id": "campus",
+      "name": "学校统一认证账号",
+      "instructions": "使用学校统一身份认证登录；触发验证码或多因素验证时请在官方网页完成。",
+      "authentication": {
+        "namespace": "school.primary",
+        "interactiveWeb": true
+      }
+    }
+  ]
+}
+```
+
+- 「设置 → 脚本所需账号」固定绑定到该安装包及其已批准 `digest`；纯网页登录账号可省略 `authentication`，保留 `"browser": true` 及认证/业务 `origins`。
+- 若账号包含多服务派生关系，推荐在 `@elecon/sdk` 中使用 `defineAccount` + `defineSession` 声明 `sessions`（见 [账号与具名会话](account-sessions.md)），无需手写 `account.session` 胶水路由。
+
+## 2. 编写密码与网页回退登录流程
+
+以下为协议骨架（`authenticateAndVerify`、`visibleWebLoginAndVerify`、`checkSessionWithoutInteraction` 由学校脚本按源站协议自行实现）：
+
+```js
+export const capabilities = {
+  async "account.session"(ctx, params = {}) {
+    if (params.account !== "campus") {
+      throw Object.assign(new Error("input_invalid_request"), { code: "input_invalid_request" });
+    }
+    if (params.operation === "status") {
+      // 只读核验：无本地凭据返回 signedOut，明确失效返回 expired，网络异常返回 unknown；禁止任何交互。
+      return checkSessionWithoutInteraction(ctx);
+    }
+    if (params.operation !== "login") {
+      throw Object.assign(new Error("input_invalid_request"), { code: "input_invalid_request" });
+    }
+
+    let attempt;
+    try {
+      attempt = await elecon.accounts.password("campus", { mode: "manual" });
+    } catch (error) {
+      if (error?.code === "account_interactive_fallback") {
+        return visibleWebLoginAndVerify(ctx);
+      }
+      throw error;
+    }
+    if (attempt === null) return { status: "unknown" };
+
+    let result;
+    try {
+      result = await authenticateAndVerify(ctx, attempt.username, attempt.password);
+    } catch (error) {
+      await elecon.accounts.completePassword("campus", {
+        attemptId: attempt.attemptId,
+        outcome: "unknown"
+      });
+      throw error;
+    }
+    await elecon.accounts.completePassword("campus", {
+      attemptId: attempt.attemptId,
+      outcome: result.outcome
+    });
+    return result.state;
+  }
+};
+```
+
+原生密码弹窗不向 UI 层暴露既有密码明文，仅在本次授权调用中向脚本返回一次性 `{ attemptId, username, password }`：
+
+| `completePassword` 的 `outcome` | 判定依据 | 是否更新已保存密码 |
+|---|---|---|
+| `authenticated` | 源站业务接口核验通过 | 用户勾选保存且持久层写入成功后更新 |
+| `interactionRequired` | 需人工完成验证码、滑块或 MFA | 否 |
+| `credentialsRejected` | 源站明确拒绝账号或密码 | 否 |
+| `accountDisabled` | 源站明确报告账号冻结/停用 | 否 |
+| `unknown` | 网络超时或缺乏明确结论 | 否 |
+
+当用户在密码框点击「使用学校网页登录」时，`elecon.accounts.password` 抛出 `code: "account_interactive_fallback"`，脚本可直接转入 `elecon.browser.interact` 可见网页流程（生产参考见 `elecon-adapters` 仓西电包的 `school-scripts/xidian/src/{password_login,http_login,webview_login}.js`）。
+
+## 3. 账号状态与结构化事件
+
+`account.session` 返回如下标准结构（`checkedAt` 为 UTC RFC3339 时间戳，严禁把 Token 或 Cookie 放入返回字段）：
+
+```json
+{ "status": "authenticated", "accountId": "demo-account", "checkedAt": "2026-11-30T01:00:00Z" }
+```
+
+- `status` 取值：`authenticated`（本次源站核验有效）、`signedOut`（本地无凭据或已退出）、`expired`（源站明确返回会话失效）、`unknown`（网络异常或证据不足）。
+- 业务调用中观测到账号状态变化时，可向宿主上报最多 8 条结构化账号事件（不会吞掉当前异常）：
+
+```js
+await elecon.accounts.report("campus", { status: "expired", reason: "primaryExpired" });
+```
+
+合法 `status / reason` 组合为：`authenticated / verified`、`signedOut / signedOut`、`unknown / networkUnknown`，以及 `expired` 搭配 `primaryExpired`、`interactionRequired`、`credentialsRejected`、`accountDisabled` 或 `recoveryBlocked`。子业务票据过期时应优先用有效母会话静默换票，不要直接误报主账号过期；认证恢复后也绝不自动重放写操作。
+
+## 4. 受保护凭据库（`H / S` 两档持久存储）
+
+推荐使用绑定命名空间的 `elecon.credentials.open(namespace)`（亦兼容 `ctx.credentials.get/set/delete/list`）：
+
+```js
+const authStore = elecon.credentials.open("school.primary");
+
+async function saveVerifiedSession(session) {
+  await authStore.setJSON(
+    "session",
+    { accessToken: session.accessToken, refreshToken: session.refreshToken },
+    {
+      type: "token",
+      scope: ["https://campus.example.edu/api"],
+      expiresAt: session.expiresAt // Unix 毫秒；未知时传 null
+    }
+  );
+}
+
+async function readAccessToken{
+  const record = await authStore.entry("session");
+  if (!record || record.expired) {
+    throw Object.assign(new Error("authentication_required"), { code: "authentication_required" });
+  }
+  const parsed = JSON.parse(record.value);
+  return parsed.accessToken;
+}
+```
+
+| `credentials.open(ns)` 方法 | 说明 |
+|---|---|
+| `get(key)` / `getJSON(key)` | 返回字符串或解析后的 JSON 值，未命中返回 `null`（注意：已到 `expiresAt` 的记录仍可读取以便刷新，需检查元数据时用 `entry`） |
+| `entry(key)` | 返回完整 `CredentialRecord`（含 `value`、`expired`、`expiresAt`、`type`、`scope`）或 `null` |
+| `set(key, value, options?)` / `setJSON(key, data, options?)` | 写入字符串或 JSON；更新时省略 `type`/`scope`/`expiresAt` 保留原元数据，传 `expiresAt: null` 清除过期时间 |
+| `delete(key)` | 删除该 `namespace/key` 记录 |
+| `flush()` | 立即等待底层 `H / S` 持久存储落盘（失败抛 `credential_persist_failed`），用于不可逆外部写操作前持久化幂等键 |
+
+存储与隔离边界：
+- **持久档位**：客户端仅设 `H`（硬件密钥包装 DEK 的单文件信封 `credentials/store.enc`）与 `S`（软件持久存储 `credentials/store.json`）两档；无硬件密钥库时默认落入 `S` 档并做非阻断提示，整个 `credentials/` 目录严格排除在系统备份之外。
+- **提交时机**：常规 `set` / `delete` 在能力返回前统一刷盘（即使业务输出校验失败，已合法轮换的票据也会保留，不回滚为已作废旧票据）。
+- **命名空间边界**：Profile 与 `schoolId` 是硬隔离边界；同校内的 `namespace` 仅是寻址命名空间而非最小权限沙箱，同校受信基础包与增强包可按约定地址或声明式会话依赖图共享认证态。非凭据的用户偏好请存入 `elecon.storage.open`（见 [数据与缓存](data.md)）。
+
+## 5. 采集与筛选浏览器 Cookie
+
+WebView Cookie Jar 与后台 `fetch` 互不自动同步。登录完成后应按业务页面与 API URL 采集完整 Cookie 属性快照，避免按名称扁平去重：
+
+```js
+const targets = [];
+for (const url of [
+  "https://campus.example.edu/notices",
+  "https://campus.example.edu/api/notices"
+]) {
+  targets.push({ url, cookies: await elecon.browser.cookies(url) });
+}
+await elecon.credentials.open("campus.session").setJSON(
+  "browser-cookies",
+  { version: 1, targets },
+  { type: "cookie", scope: targets.map((item) => item.url) }
+);
+```
+
+恢复到 WebView 时使用 `elecon.browser.setCookies(url, cookies)`；构造后台 `fetch` 的 `Cookie` 请求头时须按目标 `origin`、`domain`、`path`、`Secure` 与有效期筛选（可直接参考 [浏览器模板](https://github.com/ncc-devlab/elecon-oss/blob/main/templates/browser/src/index.js) 与 [HTTP 模板](https://github.com/ncc-devlab/elecon-oss/blob/main/templates/http/src/index.js)）。
+
+## 6. 校园网纯 JS 应用隧道与直连探测
+
+- **纯 JS 应用隧道（`defineTunnel` / `manifest.tunnels[]`）**：在 `@elecon/sdk` 中使用 `defineTunnel({ id, endpoints, session?, sessionCredential?, tls?, connect })` 声明隧道数据面（[隧道账号模板](https://github.com/ncc-devlab/elecon-oss/blob/main/templates/tunnel-account/src/index.js)）。隧道登录认证完全复用标准 `account.session`（密码框、MFA 或不关窗 `ctx.browser.interact({ onCheck, doneLabel, extractStorage })`），把状态存入普通 `ctx.credentials`；数据面在独立 24 MiB QuickJS Worker 中运行，由单阶段 `async connect(ctx)` 返回 `{ resolve, dial, onResume?, stop? }`，通过 `ctx.socket.openTls(...)`、`ctx.state.getJSON()`/`setJSON()` 与 `ctx.errors`（自动映射 `app_tunnel_*`）按白名单端点建立转发。能力或普通业务账号通过 `tunnel`（同包 `defineTunnel(...)` 句柄或跨包 `{ packageId, tunnelId }` 引用）绑定目标隧道，普通 WebView 不经过应用隧道。
+- **校园网可达性直连优先（`directProbeOrigin` / `tunnelMode: "onDemand"`）**：绑定了 `tunnel` 的能力可通过 `tunnelMode: "onDemand"` 默认走直连（脚本先用短超时 `fetch(url, { tunnel: "direct", timeoutMs })` 探测校园网或外部系统 VPN，不可达时再显式 `fetch(url, { tunnel: "tunnel" })` 惰性激活隧道；未登录时静默回落卡片点击登录，避免进首页被 MFA 打断），或声明已列入 `network.origins` 的 HTTPS `directProbeOrigin`由宿主先发无凭据 `HEAD` 探测再回退隧道。注意：声明了具名会话数组 `sessions` 的账号不得在账号级配置 `directProbeOrigin`（可在具体 `capabilities[]` 上声明）。
+- **自定义 TLS 锚定策略（`defineAdapter({ tls })` / `tunnels[].tls`）**：对于使用校园私有 CA 或证书过期的源站/隧道节点，可声明 `pinnedCaAssets`（随包打包 PEM 文件）、`pinnedSha256`（64 位十六进制指纹）以及在显式锚定前提下的 `allowExpired: true`；宿主始终校验域名匹配且绝不提供裸关闭证书校验，安装审查弹窗会醒目披露该策略。
+
+---
+
+<!-- 账号与具名会话: https://docs.elecon.app/guide/account-sessions -->
+
+# 账号与具名会话
+
+[返回目录](index.md) · 相关：[登录与凭据](accounts.md)、[源码包签名与依赖](package-signing.md)
+
+具名会话模型（DAG）将**面向用户的账号卡片**、**具体后端服务会话**与**底层凭据存储地址**解耦：学校脚本负责协议换票、验证码交互与源站主体核验；宿主负责依赖拓扑排序、锁规划、跨包版本绑定、退出阻断与换号级联撤销。
+
+## 1. 声明具名会话与能力前置
+
+当任一账号声明非空 `sessions` 数组（每账号最多 8 个具名会话）时，包必须同时声明 `account.session`（使用 `@elecon/sdk` 的 `defineAdapter({ accounts })` + `defineSession` 时由编译器自动合成，并自动把 `status` / `login` / 可选 `logout` 转发至根会话 `sessions[0]`），宿主自动绑定该账号的登录与状态检查入口；声明了 `sessions` 的账号不可同时设置账号级 `directProbeOrigin`。
+
+- `sessions[0]` 是「设置 → 脚本所需账号」默认的登录与状态检查入口；当具体业务因其他具名会话缺失而引导登录时，宿主精确打开对应具名会话，不会静默替换为首会话。
+- 业务能力通过 `requiredSessions: [{ "accountId": "school", "sessionId": "ids" }]` 声明本包所需的目标会话。
+
+```json
+{
+  "id": "ids",
+  "credentials": ["school.auth/ids"],
+  "verifyHandler": "verifyIds",
+  "acquisition": {
+    "id": "official-web",
+    "kind": "userInput",
+    "handler": "acquireIds"
+  }
+}
+```
+
+入口模块在 `export const handlers = { verifyIds, acquireIds, ... }` 中导出对应异步函数，接收标准 `ctx` 并返回 `account.session` 结构：
+- `verifyHandler`：无交互只读核验。仅当源站接口明确确认当前票据有效时才可返回 `{ status: "authenticated", accountId: "<源站稳定主体ID>" }`；仅凭本地存在 Cookie、缓存学号或 HTTP 302 跳转不得返回 `authenticated`。
+- `acquisition`：根会话使用 `kind: "userInput"`（允许在显式登录流程中请求密码或打开 `browser.interact`）；获取处理器返回后，宿主仍会运行独立验证以确认服务端会话与主体标识。
+
+## 2. 同包与跨包派生会话（`kind: "exchange"`）
+
+依赖上游母会话换取子服务票据的会话使用 `kind: "exchange"`，并在 `acquisition.requires` 中列出 1–8 个无环上游节点：
+- **同包依赖**：`{ "accountId": "school", "sessionId": "ids" }`。
+- **跨包依赖**：`{ "packageId": "school.base", "accountId": "school", "sessionId": "ids" }`（不填写 `digest`；目标 `packageId` 必须已在顶层 `dependencies` 中绑定公钥与兼容版本区间，见 [源码包签名与依赖](package-signing.md#跨包前置依赖与具名会话引用)）。
+
+`sessions[].credentials` 必须完整列出该会话获取与核验处理器会读写的全部 `namespace/key` 地址（最多 32 项）。宿主在入队前一次性展开完整依赖图并原子获取全部相关凭据与数据集运行权，避免持有子会话锁等待母会话导致死锁。
+
+## 3. 静默准备、状态观察与身份生命周期
+
+- **静默换票 vs 显式登录**：普通业务查询触发的会话准备仅允许无交互复用或运行 `exchange` 换票处理器（严禁弹窗、读取/自动重提密码、打开浏览器或扫码）。若根会话缺失或失效，宿主精确返回缺失根账号的登录引导；前置根账号登录完成后会提示继续连接目标业务，不会自动重放原业务写操作。
+- **只读状态检查（`status`）**：账号页的状态检查仅调用 `verifyHandler` 核验现有票据，不会触发 `acquisition` 换票；`signedOut`、`expired`、`unknown` 如实区分展示。
+- **轮换、换号与退出阻断**：同一 `accountId` 正常续期保留当前数据代际；若核验发现源站主体切换为另一用户或根账号退出，宿主立即级联撤销整个下游依赖闭包及同校业务缓存。用户单独退出某个派生子账号时，根账号保持有效，但宿主会持久记录子账号退出阻断，直至用户显式重新连接该子账号。
+- **隧道会话前置**：若具名会话所在账号声明 `tunnelId`（同包或经 `tunnelPackageId` 跨包引用），宿主自动将目标隧道声明的 `(accountId, sessionId)` 纳入依赖图一并判环与准备。业务会话退出或认证失败仅撤销该业务会话，不会连带断开共享的校园网隧道会话；当纯 JS 隧道数据面返回 `app_tunnel_authentication_required` 时，宿主自动失效对应隧道会话并关闭旧 Worker 池，引导用户重新登录。
+
+> **仓内实践参考**：西电基础包（`xidian`）声明 IDS 根会话；学习通增强包（`xidian-chaoxing`）通过跨包 `dependencies` 引用基础包 IDS 会话，派生出超星 `web` 会话与环信 `im` 会话（`im` 过期仅触发下次聊天重换 `im` 票据，不影响 IDS 或超星课表/通知会话）。纯 JS 隧道账号示例见 [tunnel-account](https://github.com/ncc-devlab/elecon-oss/blob/main/templates/tunnel-account/src/index.js)。
+
+---
+
+<!-- 数据与缓存: https://docs.elecon.app/guide/data -->
+
+# 数据与缓存
+
+[返回目录](index.md) · 相关：[SDK 类型声明](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/types.d.ts)
+
+宿主为每个 Profile 提供统一的 SQLite（WAL）存储所有者，按数据生命周期物理拆分为**持久状态库 `state.sqlite`** 与**可再生缓存库 `cache.sqlite`**，并与凭据库（`H / S`）严格隔离。
+
+## 1. 标准查询缓存与私有数据集声明
+
+课表、成绩、通知等可缓存标准能力返回契约 JSON 后由宿主按 [script-capabilities.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-capabilities.json) 中的默认 `defaultTtlSeconds` 与 `defaultPreload` 自动落库缓存（无需额外配置；仅当需要覆盖默认 TTL、预加载开关或默认请求参数时才在 `home` 或 `@elecon/sdk` 能力的 `cache: { ttlSeconds, preload, params }` 中声明），并通过 `datasets`（`defineDataset`）声明脚本私有数据集：
+
+```json
+{
+  "sdkVersion": 1,
+  "home": [
+    { "capability": "schedule.week", "ttlSeconds": 300, "preload": false }
+  ],
+  "datasets": [
+    {
+      "id": "preferences",
+      "kind": "storage",
+      "version": 1,
+      "ttlSeconds": null,
+      "maxEntries": 32,
+      "maxBytes": 65536
+    },
+    {
+      "id": "directory-index",
+      "kind": "cache",
+      "version": 1,
+      "ttlSeconds": 3600,
+      "maxEntries": 64,
+      "maxBytes": 262144
+    }
+  ]
+}
+```
+
+容量与格式约束：
+- 每个包最多声明 `16` 个数据集；每个数据集 `maxEntries` 为 `1..128`、`maxBytes` 为 `1 KiB..1 MiB`；`@elecon/sdk` 的 `defineDataset` 要求显式传入 `kind: "storage" | "cache"`（不设隐式默认值）：`kind: "cache"` 的 `ttlSeconds` 为 `30..86400` 秒，`kind: "storage"` 的 `ttlSeconds` 固定为 `null`。
+- 单条记录值最多 `64 KiB`、JSON 嵌套深度最多 `32`（支持对象、数组、字符串、有限数值、布尔值与 `null`）；键名匹配 `1..128` 位 `[A-Za-z0-9._-]`；单次能力调用最多变更 `128` 个键。
+- 只读能力可通过 `dataAccess: ["preferences"]` 声明实际访问的数据集列表（`[]` 表示不访问任何数据集，省略则保守锁定本包全部数据集），不相交的数据集调用可并发执行。
+
+## 2. 脚本存储与缓存对象 API
+
+使用语义明确的 `elecon.storage.open(id)` 与 `elecon.cache.open(id)`（或直接调用 `defineDataset` 返回句柄上统一的 `(ctx, ...)` 方法，如 `prefsDataset.get(ctx, key)` / `prefsDataset.set(ctx, key, value)`）：
+
+```js
+const prefs = elecon.storage.open("preferences");
+await prefs.set("room", { building: "A", number: "101" });
+const savedRoom = await prefs.get("room");
+
+const directory = elecon.cache.open("directory-index");
+const buildings = await directory.getOrLoad(
+  "buildings",
+  async => {
+    const response = await fetch("https://campus.example.edu/api/buildings");
+    if (!response.ok) throw elecon.errors.unavailable();
+    return await response.json();
+  },
+  { ttlSeconds: 300 }
+);
+
+// 动态缩短本次标准能力结果的缓存有效期（30 秒至 manifest 批准上限之间）
+await elecon.query.cache.configure({ ttlSeconds: 60 });
+```
+
+| 维度 | `elecon.storage.open(id)`（`kind: "storage"`） | `elecon.cache.open(id)`（`kind: "cache"`） |
+|---|---|---|
+| 物理落盘位置 | `state/state.sqlite`（随系统备份白名单保留） | `nobackup/cache.sqlite`（排除系统备份，损坏自动重建） |
+| 作用域与升级保留 | 绑定 `Profile + 学校身份 + packageId + dataset + version`（跨语言共享，同 `version` 升级包后继续保留） | 绑定 `Profile + 学校身份 + packageId + digest + 语言 + dataset + version`（包升级后旧 `digest` 自动回收） |
+| 满额行为 | 达到条数或字节上限时抛 `data_limit` 拒绝写入，绝不静默淘汰用户配置 | `set` / `getOrLoad` 超限时按最早写入顺序自动淘汰本数据集旧条目 |
+| 提交边界 | `set` / `delete` 随本次能力成功输出一并提交；`save(key, value)` / `remove(key)` **立即独立提交**（即使后续取消或报错也不回滚） | `set` / `delete` / `getOrLoad` 均在本次能力输出通过校验且身份未变时随结果原子提交 |
+
+常用方法与错误码：
+- `get(key)` 返回值或 `null`；`entry(key)` 返回 `{ key, value, fetchedAt, freshUntil }` 或 `null`（可区分显式存储的 JSON `null` 与未命中）；`list({ prefix?, afterKey?, limit? })` 按字典序分页返回最多 64 条有效记录。
+- 同一调用内若已对某键调用暂存 `set`/`delete`，再对该键调用立即提交 `save`/`remove` 会抛 `data_conflict`。其他常见错误码：`data_not_declared`、`data_invalid_request`、`data_limit`、`data_unavailable`、`data_persist_failed`。完整类型示例见 [data.ts](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/examples/data.ts) 与 [editable-storage.ts](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/examples/editable-storage.ts)。
+
+## 3. 原生可编辑脚本设置项（`settings.fields`）
+
+包可通过 `settings.fields` 将 `kind: "storage"` 数据集中的指定键暴露到客户端「设置」页的原生编辑器（最多 32 项短文本，默认单项 `≤ 1024` UTF-8 字节），脚本、包内本地页面（`window.eleconPage.storage`）与原生设置页共享同一条记录及乐观并发修订号：
+
+```json
+{
+  "settings": {
+    "fields": [
+      {
+        "id": "displayName",
+        "dataset": "preferences",
+        "key": "displayName",
+        "kind": "text",
+        "label": { "zh": "显示名称", "en": "Display name" },
+        "description": { "zh": "在本包页面中显示。", "en": "Shown on this package's pages." },
+        "maxBytes": 128
+      }
+    ]
+  }
+}
+```
+
+原生设置页保存空字符串会删除该键记录；脚本显式保存 JSON `null` 则保留键值为 `null`。
+
+## 4. 存储分层、备份白名单与容错语义
+
+依据 ，应用支持目录按安全与体积边界划分为三层：
+1. **`credentials/`（严格排除备份）**：仅存放凭据库单文件 `store.enc`（`H` 档）或 `store.json`（`S` 档）。
+2. **`state/`（显式系统备份白名单）**：仅包含 `state.sqlite`（承载个人自建课程独立表 `personal_courses`、查询表单草稿、消息归档表与账号头，以及脚本 `elecon.storage` 与设置项）、`profiles.json`、`session.json`、`trusted-scripts.json`、`theme_prefs.json`、`navigation/` 与 `home-layout/`。若 `state.sqlite` 损坏无法打开，宿主将其整组隔离重命名为 `state.sqlite.corrupt-<timestamp>`（最多保留最新 3 份快照）后再初始化新库；若遇到更高 `user_version`（`data_repository_version_unsupported`）或并发锁冲突（`data_repository_locked`），直接拒绝打开而绝不覆盖原文件。
+3. **`nobackup/`（严格排除备份）**：存放 `cache.sqlite`（标准能力查询缓存、课表/空教室投影、`elecon.cache` 及补齐任务进度）、`trusted-packages/`（展开的脚本包目录）与会话期临时状态。`cache.sqlite` 损坏或版本不符时自动重建，不影响用户持久状态与凭据库。
+
+配额与淘汰：
+- 标准查询缓存按「批准来源 + 能力 + 语言」分区，每分区最多 `64` 条、`4 MiB`（单条 `≤ 512 KiB`），同能力内投机预取快照优先淘汰；离线最长保留期由能力策略决定（`schedule.week`、`grades.list`、`exam.list` 最长保留 **180 天**，其余可缓存能力保留 **7 天**）。
+- 每个 Profile 另设 `64 MiB` 逻辑字节上限与 `4096` 条普通记录保护上限。包升级或卸载后，旧来源的标准快照、私有缓存与补齐任务自动异步回收（仅禁用包时保留当前数据）。
+
+## 5. 有界只读预取计划
+
+用户在设置中主动开启只读数据准备后，宿主按两类独立规划能力执行有界预取（绝不自动提交密码、触发网页交互或发起写操作）：
+
+- **学期与周分片预取（`query.prefetch`，`1.0`）**：面向已声明可缓存的 `schedule.week`、`grades.list`、`exam.list`。宿主传入 `{ target, seed, maxQueries, cursor? }`，脚本返回稳定 `planId`、最多 `24` 项分片 `{ id, params, identity }` 及可选续片游标 `nextCursor`（详见 [params.query.prefetch.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.query.prefetch.schema.json) 与 [query.prefetch.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/query.prefetch.schema.json)）。前台与 Android 系统后台任务共享每 24 小时 `20` 次能力调用 / `80` 次 HTTP 请求预算；Android 后台任务另要求用户显式开启后台开关、已具备有效具名会话及 `H / S` 持久存储。
+- **空教室多日预取（`classroom.prefetch`，`1.0`）**：面向已声明可缓存的 `classroom.available`，根据最近一次明确查询种子规划未来 1–3 日的完整查询参数（详见 [卡片模板目录](cards.md#可选空教室多日预取计划classroomprefetch) 与 [classroom.prefetch.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/classroom.prefetch.schema.json)）。
+
+## 6. 导出已缓存标准数据（Android）
+
+Android「设置 → 导出已缓存数据」允许用户将当前 Profile、学校及已批准来源的现有标准缓存快照导出为 `elecon.cached-data`（版本 `1`）JSON 文件（最多 64 条、`8 MiB`，纯本地读取不触发网络补齐；个人课表亦可独立导出 `.ics` 日历文件）。宿主在系统文档选择器返回后二次复核当前账号与来源有效性，导出内容不包含任何密码、Cookie、密钥或消息发送队列。
+
+---
+
+<!-- WebView、HTML 解析与包内本地页面: https://docs.elecon.app/guide/browser -->
+
+# WebView、HTML 解析与包内本地页面
+
+[返回目录](index.md) · 相关：[登录与凭据](accounts.md)、[交互与前台输入](interactions.md)、[SDK 与宿主接口](sdk-and-host.md)
+
+## HTML 与网页能力选型
+
+客户端面向脚本提供三类互不混用的 HTML / 网页能力：
+
+| 场景 | 接口与声明 | 运行边界 |
+|---|---|---|
+| 后台静态 HTML 解析 | 全局 `fetch` + 内置模块 `elecon:html` | 纯后台 QuickJS 内存解析，不创建 WebView，开销最低 |
+| 可见官方网页 / 临时包内视图 | `"browser": true` + `elecon.browser.interact`（远端 `{ url, origins }` 或包内 `{ asset, args }`；底层 `open` / `evaluate`） | 前台展示学校官方页面（处理登录、滑块、MFA 或辅助网页）或零出网同包签名 HTML 视图（如指令消息自定义详情） |
+| 包内零出网本地页面 | `pages[].template = "package"` + `asset`（搭配可选 `page.action`） | Android 与 iOS 双端支持，挂载同包签名 HTML 与静态资源，100% 禁止外部网络请求，仅通过 `window.eleconPage` 受控桥接 |
+
+> **附：手动输入网址工具（仅 `kDebugMode` 调试构建）**：开发者设置中的「浏览网页」仅在 `kDebugMode` 调试构建开放排障，正式版不作为用户可用功能暴露；任何需要 WebView 的校园功能均由学校脚本通过 `elecon.browser` 负责其域名边界、Cookie 注入与交互监控。
+
+## 1. 后台静态 HTML 解析（`elecon:html`）
+
+仅需抓取通知列表、登录表单隐藏字段或表格文本时，**禁止用正则手写 HTML 标签扫描器**，应直接使用全局 `fetch` 搭配宿主内置的 `elecon:html` 高层查询接口 `loadHtml(html, { baseUrl })` 与 `htmlToText(html)`，避免无谓拉起 WebView 或踩中注释/实体编码/多行属性坑：
+
+| 常用能力 | 接口 | 说明 |
+|---|---|---|
+| 解析与探测 | `loadHtml(html, { baseUrl?, maxLength? })`、`doc.has(sel)`、`doc.one(sel)`、`doc.all(sel)` | 仅匹配后代元素（不误匹配自身），兼容 `:scope >` 与大小写不敏感属性选择器 |
+| JSSoup 风格筛选 | `node.find({ tag, id, className, attrs, text, direct, where })`、`node.findAll(filter, limit?)` | 支持属性字符串/正则/布尔存在性与文本正则组合过滤 |
+| 节点与链接导航 | `node.tag`、`node.id`、`node.classes`、`node.attr(k)`、`node.href()`、`node.src()`、`node.children(f?)`、`node.next(f?)`、`node.prev(f?)`、`node.closest(f)` | 自动跳过非元素节点，无需手写 `isTag()`；`href()`/`src()` 自动按 `baseUrl` 归一化 |
+| 干净纯文本提取 | `node.text({ skip?, maxLength? })`、`node.readableText({ skip?, maxLength? })`、`htmlToText(html, opts?)` | 自动跳过 `<script>`/`<style>`/`<noscript>`/`<iframe>`/`<template>` 并解码 HTML 实体；`readableText` 保留 `<br>` 与块级换行 |
+| 表单与表格提取 | `node.form(sel?)`、`node.forms(sel?)`、`node.table(opts?)` | 表单一步拿到 `{ action, method, fields, hidden, inputs, field(nameOrId) }`；表格自动展开 `colspan`/`rowspan`、拒绝嵌套布局表并提供 `records()` 对象数组 |
+
+```ts
+import { htmlToText, loadHtml } from "elecon:html";
+import { defineAdapter, errors } from "@elecon/sdk";
+
+const CAMPUS = "https://campus.example.edu";
+
+export default defineAdapter({
+  id: "school-campus-demo",
+  version: "1.0.0",
+  schoolId: "campus_demo",
+  name: "示例大学",
+  origins: [CAMPUS],
+  capabilities: {
+    "notice.list": async => {
+      const response = await fetch(`${CAMPUS}/notices`);
+      if (response.status >= 500) throw errors.unavailable();
+      if (!response.ok) throw errors.business("notice_http_failed", "通知列表请求失败");
+      const doc = loadHtml(await response.text(), { baseUrl: response.url || CAMPUS });
+      const heading = doc.find({ tag: "div", className: "tit", text: /通知公告/ });
+      const list = heading?.next("ul");
+      if (!list) throw errors.invalidResponse();
+      const items = list.all("li a[data-notice-id]").map((a) => ({
+        id: a.attr("data-notice-id") ?? "",
+        title: a.attr("title")?.trim|| a.readableText({ skip: ".time" }),
+        url: a.href?? undefined, // 对象属性值为 undefined 时由宿主按 JSON.stringify 语义自动省略
+        source: "示例教务处",
+        category: "academic" as const,
+      }));
+      if (items.some((item) => !item.id || !item.title)) {
+        throw errors.invalidResponse();
+      }
+      return { items };
+    },
+  },
+});
+
+// 登录隐藏字段与数据表一步提取示例：
+// const form = loadHtml(loginHtml, { baseUrl }).form("form#pwdFromId");
+// const salt = form?.hidden.pwdEncryptSalt;
+// const rows = loadHtml(gradeHtml).one("table.grades")?.table()?.records?? [];
+// const summary = htmlToText(snippet, { readable: true, maxLength: 500 });
+```
+
+`loadHtml` 返回纯内存解析树只读包装而非浏览器 DOM（原有 `parseDocument`、`selectAll`、`domutils` 等低层导出继续保留兼容）；学校页面改版时只需更新选择器与离线夹具。正则仅应用于纯文本内部提取（如日期、金额、学号）。
+
+## 2. 前台官方网页有界交互（`elecon.browser.interact` vs 分步 DOM 端口）
+
+> **选型结论**：**新脚本一律优先使用全局 `fetch` + `elecon.browser.interact`**，仅在多步动态条件分支确需细粒度驱动时才退回底层 `browser.open` / `evaluate` 端口。
+
+| WebView 端口 | 推荐度 | 适用场景与生命周期差异 |
+|---|---|---|
+| `elecon.browser.interact(options)` | **首选（推荐）** | 一次性声明允许的主帧 `origins`、初始化 `inject`、只读完成判定 `until` 与收割 `cookieUrls`；宿主自动托管轮询、超时、切到短信/验证器 App 期间的页面保活与完成后收尾 |
+| `elecon.browser.open` + `evaluate` / `cookies` | 底层兼容 | 适合跨多次导航、需根据实时 DOM 分支决定下一步脚本动作的复杂存量登录流；需由脚本自行处理导航竞态（`browser_navigation_changed`）与 `setBusy` 遮罩 |
+
+当学校登录、验证码或人工挑战需要用户操作真实网页时，在 `defineAdapter({ origins, permissions: { browser: true } })` 显式声明权限与允许跳转的全部源（编译器静态核对，遗漏声明会直接报 `script_package_permission_undeclared`），并在前台能力中调用 `elecon.browser.interact`（，类型示例见 [browser-interaction.ts](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/examples/browser-interaction.ts)）：
+
+```ts
+const result = await elecon.browser.interact({
+  url: "https://campus.example.edu/challenge", // 省略则续接当前调用已打开的网页
+  title: "完成学校验证",
+  origins: ["https://campus.example.edu"],
+  args: ["elecon"],
+  inject: "(clientName) => { document.documentElement.dataset.clientName = String(clientName); }",
+  until: `=> {
+    const el = document.querySelector("[data-verification-receipt]");
+    return el ? { done: true, value: el.dataset.verificationReceipt } : null;
+  }`,
+  extractStorage: ["browser_fingerprint"], // 声明式只读提取 localStorage，免写内联 JS
+  cookieUrls: ["https://campus.example.edu/api/session"],
+  timeoutMs: 180000,
+  pollIntervalMs: 750,
+});
+
+if (result.status === "closed") throw errors.cancelled();
+if (result.status === "timedOut") throw errors.authTimeout();
+// result.value、result.cookies、result.userAgent 与 result.storage 均为待核验材料，须经源站业务 API 确认后方可保存会话
+```
+
+关键约束与前后台连续性：
+- **注入与轮询隔离**：`inject` 与 `until` 在匹配精确 `origins`（最多 16 项，不含路径/查询串）的主文档内运行，不捕获 QuickJS 闭包，也不持有 `elecon` 权限，外部参数须通过 JSON `args`（`≤ 64 KiB`）传入（TypeScript 工程由于不引入完整 DOM 库，推荐以源码字符串传入，或使用 `extractStorage` 声明式采集 `localStorage`）。`inject` 在每次主文档加载后至多运行一次；`until` 为只读完成探测（间隔 `250..5000 ms`），严禁在 `until` 中提交密码或业务写操作。省略 `until` 则等待用户手动关闭页面。
+- **预算与连续性**：单次交互默认超时 `180s`（上限 `600s`），单次能力调用最多打开 `4` 次交互、累计等待不超过 `600s`；交互等待期间暂停短查询墙钟计时，但禁止并行发起其他宿主 UI 操作（并发调用报 `input_busy`）。用户在验证中途切到短信/验证器 App 或进入子路由时，宿主保留原网页与剩余期限；离开所属功能页、身份变更或包撤销则立即销毁页面并取消调用。
+- **不关窗异步核验与指纹同步（`onCheck` + `doneLabel` + `extractStorage` / `extract`）**：需要边保持 WebView 挂载边在 QuickJS 中调用 `fetch` 校验后端状态（如校园 VPN/SSO 多步 MFA、图形/短信二次挑战、HttpOnly Cookie 变化）时，可传入 `onCheck: async ({ trigger, url, value, cookies, userAgent, storage, extracted }) => boolean | { done: true, value? } | { done: false, hint? }`、可选右上角操作按钮文案 `doneLabel`、声明式只读 `localStorage` 键列表 `extractStorage: string[]`（1–32 个键，自动采集到 `snapshot.storage` / `result.storage` 无需手写内联页面脚本）以及可选只读页面提取函数 `extract`。宿主在 `onCheck` 快照与最终返回结果（含一次性 `interact`）中自动暴露实时 WebView `userAgent`、`storage` 与 `extracted`；推荐将采集到的 `userAgent`、页面设备指纹与稳定 `deviceId` 存入同包 `kind: "storage"` 数据集（按 Profile + 学校隔离），在后续 `fetch` / 隧道认证中保持指纹一致以减少重复 MFA，同时保持 WebView 每次关闭彻底清库。宿主监听 `cookieUrls` 的 HttpOnly Cookie 摘要变化（300 ms 防抖）、主帧导航与用户点击 `doneLabel`（`trigger: "cookie" | "navigation" | "until" | "manual"`），唤醒 `onCheck` 而**不关闭 WebView**；`until` 触发按 `(documentGeneration, value)` 边沿去重（`until` 回到 `null` 后重新布防，避免连续轮询风暴），单步 `extract` 瞬态求值错误不会丢弃已采集的 `cookies` 或 `userAgent`；返回 `{ done: false, hint }` 会在页面顶部展示简短提示条供用户继续操作，返回 `true` / `{ done: true, value? }` 才正常收尾返回 `{ status: "completed", value, cookies, userAgent?, storage?, extracted? }`（最多 60 轮校验）。
+- **底层分步 DOM 端口**：亦可使用 `elecon.browser.open(url)`、`evaluate(fn, ...args)`、`cookies(url)`、`setCookies(url, cookies)` 与收尾遮罩 `setBusy(boolean)`。填充密码表单时请通过 `evaluate((u, p) => ..., username, password)` 传参，切勿将密码拼接进脚本源码字符串。注意：普通 WebView 不走声明的纯 JS 隧道，绑定 `tunnelId` 的页面调用会被明确拒绝而非静默直连。
+
+- **包内零出网签名视图模式（`elecon.browser.interact({ asset, title?, args?, timeoutMs? })`）**：用于需要脚本自定义展示/决策、但不应直接连接外网的临时前台页面（例如指令消息详情页）。`asset` 必须指向同包 `files[]` 中已签名的 `.html` 资产，复用与 `template: "package"` 相同的零外部网络隔离容器（Android/iOS 对等实现），不触发外部请求计数。页面通过只读 `window.eleconPage.args` 读取调用方传入的 JSON 数组参数（`≤ 64 KiB`），并通过 `window.eleconPage.complete(value)` 结束本次交互将结果返回给脚本；该临时视图**仅开放 `args` 与 `complete`**，不暴露 `storage`、`query`、`invoke` 或设备输入桥。该模式不支持 `url`、`origins`、`inject`、`until`、`cookieUrls` 或 `pollIntervalMs`。
+
+## 3. 从指令消息打开自定义详情与官方网页（`messages.open`）
+
+聊天流中的活动、通知、作业或系统指令卡片可通过 `messages.history`（`1.0`）返回 `kind: "command"`、可选的脚本自定义徽标 `commandLabel`（`1..32` 字符，核心不预设具体学校类别枚举）、纯文本摘要与不透明业务引用标识 `webRef`（只存业务标识，不存一次性票据或 Cookie）。用户点击指令消息卡片时，宿主固定调用同包 `messages.open`（`1.0`），传入 `{ accountId, conversationKind, conversationId, messageId, webRef }`，由脚本自行决定展示自定义页面还是导航至官方网页：
+1. **推荐先开包内自定义视图**：脚本校验 `webRef` 与 `messageId` 归属后，优先调用 `elecon.browser.interact({ asset: "assets/command_view.html", title, args: [payload] })` 在零出网本地 WebView 中展示消息结构化详情，避免官方网页额外依赖 App 环境或触发非必要外部访问；
+2. **按需辅助打开官方网页**：仅当存在经过严格域名白名单校验的官方 URL 且用户在本地详情页明确点击操作按钮（如 `complete({ action: "open_web" })`）时，脚本再筛选匹配该 URL 的当前授权账号 Cookie 调用 `elecon.browser.setCookies(url, cookies)`，随后 `elecon.browser.interact({ url, origins })` 展示官方网页并返回 `{ status }`（绝不把他人消息正文中的任意外部链接作为凭据注入目标）；
+3. **撤回失效**：若源站后续撤回该消息，在 `messages.history` 的 `recalledIds` 中回传该 `messageId`，客户端会自动展示撤回标记并禁用其打开入口。
+
+## 4. 包内零出网本地页面（`template: "package"`）
+
+脚本包可在 `pages[]` 中声明 `{ id, title, template: "package", asset: "assets/checkin.html" }`，将该 HTML 及关联静态文件一并签入 `elecon-script/1` 包（**Android 与 iOS 双端原生支持**，参）：
+
+- **零外部网络与同包静态子资源**：宿主为每次打开分配独立受控源（Android `https://p-<uuid>.invalid/<asset>`、iOS `elecon-page://p-<uuid>/<asset>`），注入严格 CSP 并在原生层拦截阻断一切外部网络请求、跨源导航、iframe、任意本地文件读取及网页直接相机/定位权限。主 HTML 上限 `256 KiB`；页面可通过相对路径只读加载已签入本包 `files[]` 的静态子资源（`.css`、`.js`、`.mjs`、`.json`、`.txt`、`.svg`、`.png`、`.jpg`、`.jpeg`、`.webp`、`.woff2`、`.bin`，单文件上限 `64 MiB` 分块流式响应；其中 `.js`/`.mjs` 子资源须位于 `asset` 所在目录树内且不得为包 `entry`），页面存活期间自动持有包展开目录读租约。
+- **状态连续性**：用户临时切到后台或打开相机/扫码子界面时，当前文档的输入草稿、滚动位置与页面内 JS 状态保持不变；点击返回退出页面时立即销毁 WebView 并释放目录租约。
+- **签到业务资料**：包内页面通过 `storage.entry/write/remove` 保存常用地点（最多 16 项，含标签、地址、坐标及来源说明）与签到设备码等用户配置；设置页与页面编辑同一 `checkin-preferences` 记录。页面支持本次手填/选择地点或使用设备定位，脚本按学校字段组装提交；定位/设备字段不设“必须真实 GPS/硬件指纹”限制，人脸活体仍由官方 App/原生 SDK 处理。
+
+主文档内自动注入只读 `window.eleconPage` 桥接对象（类型声明见 [package-page.d.ts](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/package-page.d.ts)，骨架示例见 [school-scripts/_template/attendance/](https://github.com/ncc-devlab/elecon-oss/tree/main/templates/attendance/)）：
+
+| `window.eleconPage` 方法 | 用途与安全边界 |
+|---|---|
+| `storage.entry(dataset, key)` | 读取本包 `kind: "storage"` 数据集中的记录，返回 `{ value, revision }` |
+| `storage.write(dataset, key, revision, value)` / `remove(dataset, key, revision)` | 携带上次读取的 `revision` 执行 CAS 保存或删除；遇 `storage_conflict` 时保留页面草稿提示用户刷新 |
+| `query(capability, params?)` | 调用本包已声明且 `shareable: true` 的无交互只读能力（含通用同包只读查询 `page.query`），由后台 QuickJS 在批准网络范围内取数 |
+| `scanQRCode()` / `capturePhoto()` | 须由用户手势同步触发；分别要求包已声明 `"scanner": true` 或 `"deviceInputs": ["camera"]`，用户取消返回 `null` |
+| `invoke(action, input?)` | 须由用户手势同步触发，调用同包 `page.action`（传递动作标识 `action` 与最多 `8192` 个字符的 `input`，返回 `{ status, reason?, referenceId?, data? }`；单次手势准入一次操作，带 350ms 交互冷却；未知结果严禁自动重发）。若包声明了 `"deviceInputs": ["file"]`，前台 `page.action` 还可使用路径不透明的单次文件桥 `ctx.ui.pickFile()`、`ctx.files.readSlice()`、`ctx.files.uploadMultipart()` 与 `ctx.files.downloadFile()`（严格受 `manifest.network.origins` 与单次 256 MiB 上限约束，绝不向脚本暴露本地路径） |
+| `args` / `complete(value)` | 仅用于 `elecon.browser.interact({ asset, args })` 临时包内视图：`args` 为冻结的 JSON 数组只读参数，`complete(value)` 关闭视图并将结果返回调用方脚本（临时视图不开放上述 `storage`/`query`/设备/`invoke` 方法） |
+| `hostRead(domain, params?)` *(实验性 · 设计规范)* | 仅当包在 `manifest.hostReads` 中声明了对应标准域（首期仅支持 `"schedule.week"`）且**完全离线**（零 `network.origins` / `websocketOrigins` / `tunnels` / `browser` / `tlsNotary`）时开放；按当前所选学校的 设计规范 权威生效源只读返回标准化缓存快照（`schedule.week` 含合并后的自建课程与同学期 `availableWeeks`），永不发起网络请求或写入数据 |
+| `environment` & `elecon:lifecycle` | 只读冻结对象 `window.eleconPage.environment` 提供当前宿主主题明暗、高对比度、减弱动效、语言/RTL 与克制表面色值令牌；当应用退后台、锁屏或路由被遮挡/恢复时，宿主派发 `CustomEvent("elecon:lifecycle", { detail: { active } })` 便于页面及时暂停/恢复动画与 Web Audio 资源 |
+
+---
+
+<!-- 卡片模板目录: https://docs.elecon.app/guide/cards -->
+
+# 卡片模板目录与领域页面
+
+[返回目录](index.md) · 前置：[快速开始](quick-start.md)
+
+## 1. 卡片与能力声明规则
+
+每张首页卡片由原生模板类型 `type`、能力声明 `capabilities` 与标准契约输出组成。当前所有领域能力的 `schemaVersion` 统一为 `"1.0"`：
+
+```json
+{
+  "sdkVersion": 1,
+  "capabilities": [
+    { "id": "grades.list" }
+  ],
+  "cards": [
+    { "type": "grades", "defaultVariant": "regular" }
+  ]
+}
+```
+
+- 每个包最多声明 `12` 张卡片默认尺寸建议（省略 `cards` 时宿主按已声明能力自动派生对应领域卡片），查询、详情、缓存与登录按业务领域绑定到生效来源包及已批准 `digest`。
+- 同一包内声明多张同 `type` 卡片不会产生不同的脚本处理器或默认请求参数（`cards` 不含 `params` 字段）。
+- **尺寸档位**：`notice`、`schedule`、`grades`、`library` 的 `defaultVariant` 支持 `compact`（图标入口）/ `regular`（半宽摘要）/ `expanded`（全宽摘要）；其余卡片类型默认仅接受 `regular`。用户在客户端看板中手动调整的尺寸与排序优先。
+
+| `cards[].type` | 同包必需能力（均 `1.0`） | 同包可选协同能力（均 `1.0`） |
+|---|---|---|
+| `notice` | `notice.list` | `notice.detail` |
+| `schedule` | `schedule.week` | `term.list`、`calendar.academic`、`query.prefetch` |
+| `grades` | `grades.list` | `term.list`、`gpa.summary`、`query.controls`、`query.prefetch` |
+| `library` | `library.loans` | `library.search`（声明后图书馆二级页自动开启馆藏书目检索） |
+| `card` | `card.balance` | `card.transactions`、`card.qr`（`pages[].template = "card"` 接受三者任意之一） |
+| `exam` | `exam.list` | `term.list`、`query.prefetch` |
+| `classroom` | `classroom.buildings`、`classroom.available` | `query.controls`、`classroom.prefetch` |
+| `energy` | `energy.meters`、`energy.usage` | 表具选择与时间窗口 |
+| `climate` | `climate.devices`、`climate.status` | `climate.command`（显式空调控制） |
+| `directory` | `directory.phones` | 本地免脚本筛选（`search: "local"`，默认）或脚本联网分页检索（`search: "script"`）与系统拨号 |
+| `faculty` | `faculty.search` | `faculty.reviews`、`faculty.review.submit` |
+| `generic` | `generic.section` | 语义键值字段与简表 |
+
+### 非卡片类的独立原生功能能力
+
+以下标准能力通过专属功能页、二级门户或个人中心承载，不作为 `cards[].type` 填写：
+- **个人资料（`profile.me`，`1.0`）**：返回当前用户姓名、脱敏学号 `studentIdMasked`、院系、专业、年级、校区及身份类型（`undergraduate` / `graduate` / `faculty` / `staff` / `other` / `unknown`），详见 [profile.me.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/profile.me.schema.json)。
+- **教师检索与评价（`faculty.search`、`faculty.reviews`、`faculty.review.submit`）**：详见 [学校包开发指南](adapters-development.md#5-教师检索与评价接入)。
+- **课程与群聊消息（`messages.*`）**：`messages.conversations` / `messages.list`、`messages.enrich`、`messages.history`、`messages.image`（按需为未撤回 `kind: "image"` 消息拉取 `≤ 1 MiB` 的 JPEG/PNG 原图，见 [messages.image.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/messages.image.schema.json)）、`messages.open`、`messages.send`、`messages.session`。
+- **包内零出网本地页面（`pages[].template = "package"` + `page.action`）**：承载高度定制的本地交互页面（如考勤签到页，见 [WebView 与包内本地页面](browser.md#4-包内零出网本地页面template-package)）。
+
+---
+
+## 2. 各卡片模板合成示例与契约要点
+
+以下示例均为无外部请求的最小合成处理器，使用 `@elecon/sdk` 的 `CapabilityFn<K>` 标注类型，并在 `elecon.package.ts` 的 `defineAdapter({ capabilities })` 中按能力键名挂载（可经动态 `import(...)` 按需分块）。
+
+### 通知 `notice`
+
+请求参数见 [params.notice.list.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.notice.list.schema.json)，输出见 [notice.list.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/notice.list.schema.json)：
+
+```ts
+import type { CapabilityFn } from "@elecon/sdk";
+
+export const noticeList: CapabilityFn<"notice.list"> = async (_ctx, params = {}) => ({
+  items: [
+    {
+      id: "demo-notice-1",
+      title: "合成教学通知",
+      category: "academic",
+      source: "示例教务处",
+      publishedAt: "2026-11-30T01:00:00Z",
+      summary: "仅供开发预览。",
+    },
+  ],
+  page: params.page ?? 1,
+  hasNext: false,
+});
+```
+
+返回稳定的校内通知 `id`。若列表接口不含正文，可额外实现 `notice.detail` 按同一来源获取全文；`hasNext` / `total` / `cursor` 仅在源站提供明确依据时填写。
+
+### 课表 `schedule`
+
+请求 `schedule.week`（如 `{"term":"demo-term","week":1}`），输出见 [schedule.week.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/schedule.week.schema.json)：
+
+```ts
+import type { CapabilityFn } from "@elecon/sdk";
+
+export const scheduleWeek: CapabilityFn<"schedule.week"> = async (_ctx, params = {}) => ({
+  term: params.term ?? "demo-term",
+  week: params.week ?? 1,
+  timeZone: "Asia/Shanghai",
+  days: [
+    {
+      dayOfWeek: 1,
+      slots: [
+        {
+          start: "08:00",
+          end: "09:40",
+          courseName: "合成课程",
+          courseId: "demo-course",
+          teacher: "示例教师",
+          location: "示例教学楼",
+        },
+      ],
+    },
+  ],
+});
+```
+
+- `dayOfWeek` 为 `1..7`。可选字段包括整学期多周详情 `termWeeks`、节次时间表 `timeSegments`、课间休息段 `breakSegments`、周预览 `weekPreviews` 以及允许独立按 `{ term, week }` 查询的候选周集合 `queryableWeeks`（前台课表详情在有明确 `queryableWeeks` 声明时，最多低优先预加载 6 个可见缺失周 / 12 HTTP hops）。
+
+### 成绩 `grades`
+
+请求 `grades.list`（如 `{"term":"demo-term"}`），输出见 [grades.list.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/grades.list.schema.json)：
+
+```ts
+import type { CapabilityFn } from "@elecon/sdk";
+
+export const gradesList: CapabilityFn<"grades.list"> = async (_ctx, params = {}) => ({
+  term: params.term ?? "demo-term",
+  items: [
+    {
+      courseId: "demo-course",
+      courseName: "合成课程",
+      credit: 2,
+      score: { kind: "numeric", value: 90, max: 100 },
+      category: "required",
+      status: "final",
+    },
+  ],
+});
+```
+
+分数支持数值、等级、通过/不通过或未出分，严禁将未发布成绩填为 `0`；官方汇总绩点可通过 `gpa.summary` 提供，自定义筛选表单可通过 `controls` 挂钩（自动合成 `query.controls`）声明。
+
+### 图书馆 `library`（个人借阅与馆藏检索）
+
+`library.loans` 返回个人当前借阅（[library.loans.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/library.loans.schema.json)）；若同包同时声明 `library.search`（输入 [params.library.search.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.library.search.schema.json)、输出 [library.search.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/library.search.schema.json)），图书馆二级页会自动展示馆藏书目检索面板：
+
+```ts
+import type { CapabilityFn } from "@elecon/sdk";
+
+export const libraryLoans: CapabilityFn<"library.loans"> = async => ({
+  items: [
+    {
+      bookId: "demo-loan-1",
+      title: "合成借阅图书",
+      borrowedAt: "2026-11-01T00:00:00Z",
+      dueAt: "2026-11-30T23:59:59Z",
+      renewCount: 0,
+      renewable: false,
+    },
+  ],
+});
+
+export const librarySearch: CapabilityFn<"library.search"> = async (_ctx, params) => ({
+  query: params.query.trim(),
+  page: params.page ?? 1,
+  size: params.size ?? 20,
+  hasNext: false,
+  items: [
+    {
+      bookId: "catalog-001",
+      title: "合成馆藏书目",
+      author: "示例作者",
+      callNumber: "TP311/1",
+    },
+  ],
+});
+```
+
+### 校园卡 `card`
+
+余额与流水金额统一使用非负整数最小货币单位 `amountMinor`（例如 `12345` + `"CNY"` 表示 `123.45` 元），收支方向由 `direction` 表达（见 [card.balance.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/card.balance.schema.json)、[card.transactions.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/card.transactions.schema.json)）：
+
+```ts
+import type { CapabilityFn } from "@elecon/sdk";
+
+export const cardBalance: CapabilityFn<"card.balance"> = async => ({
+  balance: { amountMinor: 12345, currency: "CNY" },
+  status: "active",
+});
+
+export const cardTransactions: CapabilityFn<"card.transactions"> = async => ({
+  items: [
+    {
+      transactionId: "demo-tx-1",
+      time: "2026-11-30T03:30:00Z",
+      amountMinor: 1200,
+      currency: "CNY",
+      direction: "debit",
+      merchant: "示例食堂",
+    },
+  ],
+  hasNext: false,
+});
+```
+
+`card.qr`（[card.qr.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/card.qr.schema.json)）返回不带 data URI 前缀的真实 PNG `imageBase64`（`≤ 256 KiB`、最大 `2048×2048`）、`issuedAt` 与 `expiresAt`。二维码禁止加入 `home` 或持久缓存，仅在用户前台打开校园卡页时直接展示，由原生 `CardQrPage` 根据 `expiresAt` 定时自动刷新续期，退后台、离页或切换身份立即清除。
+
+### 考试 `exam`
+
+请求 `exam.list`（如 `{"term":"demo-term"}`），未公布的考场、座位或时间直接省略，不得根据上课时间臆测考试安排（见 [exam.list.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/exam.list.schema.json)）。
+
+### 空教室 `classroom` 与多日预取 `classroom.prefetch`
+
+先由 `classroom.buildings` 返回楼栋列表，再由 `classroom.available` 查询指定楼栋与日期的教室全天**分节占用列表 `sections`**（见 [classroom.available.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/classroom.available.schema.json)）：
+
+```ts
+import type { CapabilityFn } from "@elecon/sdk";
+
+export const classroomBuildings: CapabilityFn<"classroom.buildings"> = async => ({
+  items: [{ buildingId: "demo-building", building: "示例教学楼" }],
+});
+
+export const classroomAvailable: CapabilityFn<"classroom.available"> = async (_ctx, params = {}) => ({
+  date: params.date ?? "2026-11-30",
+  timeZone: "Asia/Shanghai",
+  legend: [
+    { state: "free", label: "空闲" },
+    { state: "course", label: "上课" },
+    { state: "exam", label: "考试" },
+    { state: "borrowed", label: "在借" },
+    { state: "occupied", label: "占用" },
+    { state: "unknown", label: "未知" },
+  ],
+  items: [
+    {
+      buildingId: "demo-building",
+      building: "示例教学楼",
+      roomId: "demo-room",
+      room: "A-101",
+      status: "partial",
+      occupied: true,
+      sections: [
+        { index: 1, occupied: false, state: "free", label: "第1节", timeStart: "08:30", timeEnd: "09:15" },
+        { index: 2, occupied: true, state: "course", label: "第2节", timeStart: "09:20", timeEnd: "10:05", reason: "上课占用" },
+      ],
+    },
+  ],
+});
+```
+
+- **全天分节建模预设（不建模午休/晚间空窗期）**：`classroom.available` 预设接入学校的教学安排按离散教学节次（`sections`，`index: 1..N`，最多 `24` 节）组织，宿主直接按脚本返回的节次数渲染分节状态色条并按连续空闲节次数排序，不再使用连续墙钟时间轴（`intervals`）或节次窗口筛选，亦不将课间、午休或晚间非课程时间渲染为空窗期。
+- **跨校通用的 6 状态分节语义与主题校准图例**：每个 `sections[]` 可通过 `state` 标注标准分节状态 `free`（空闲）、`course`（上课，含调补课）、`exam`（考试）、`borrowed`（在借）、`occupied`（占用，通用兜底）、`unknown`（未知），并可通过顶层可选 `legend` 标注状态短名与来源补充说明；所有颜色完全由宿主主题在明/暗/高对比模式下统一校准（脚本不传颜色值）。
+- **节次时间与非标准排课映射约定**：强烈建议脚本在每个 `sections[]` 元素中同时填写学校当地墙钟 `timeStart` / `timeEnd`（`HH:mm`，配顶层 IANA `timeZone`）与可选占用依据 `reason`，以便宿主高亮当前进行中的节次及供系统 `AppFunctions` 回答按时段查空教室请求。若未来个别学校采用非传统大节/预约时段制，脚本应将其当日固定可预约/教学时段按时间顺序映射为 `1..N` 节次并填入对应 `label` 与 `timeStart` / `timeEnd`；若源站仅能给出整间教室的粗粒度空闲状态而无任何时段划分，则省略 `sections`，仅返回顶层 `status` 与 `occupied`。
+
+#### 可选空教室多日预取计划（`classroom.prefetch`）
+
+当用户在本地设置启用预取且同包声明了 `classroom.prefetch`（`1.0`）时，宿主以最近一次明确查询结果作为种子传入 `{ target: "classroom.available", seed: { params, date, timeZone }, todayDate, days }`（`days` 为 `1..3`），脚本验证楼栋与筛选条件可安全复用后，返回至多 3 项未来日历日的完整参数 `{ target: "classroom.available", queries: [{ date, params }] }`（若条件无法复用则返回空 `queries: []`，详见 [params.classroom.prefetch.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.classroom.prefetch.schema.json) 与 [classroom.prefetch.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/classroom.prefetch.schema.json)）。
+
+### 水电 `energy`、空调 `climate`、电话黄页 `directory` 与通用卡片 `generic`
+
+- **水电 `energy`**：`energy.meters` 发现表具，`energy.usage` 返回读数、区间用量与剩余量（严格区分电量 `kWh` 与金额，见 [energy.usage.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/energy.usage.schema.json)）。
+- **空调 `climate`**：`climate.devices` 可离线返回当前身份已绑定的设备及支持的命令集，`climate.status` 查询实时开关与温度；显式控制按钮通过 `climate.command` 单次触发（见 [交互与前台输入](interactions.md#4-空调控制按钮climatecommand)）。
+- **电话黄页 `directory`**：`directory.phones` 返回校内公开服务电话、分类、校区及可选核验日期 `verifiedDate` / 单条 `sourceUrl`（省略时回退顶层目录 `sourceUrl`，见 [directory.phones.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/directory.phones.schema.json) 与 [params.directory.phones.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.directory.phones.schema.json)）。无参基线响应默认 `search: "local"`，宿主直接对缓存目录做零 JS 本地实时筛选（包含运行时已拉取全量目录的场景）；若基线响应声明 `search: "script"`，宿主搜索框自动切换为显式提交模式，将 `{ query, category, page, size }` 发送给脚本并支持分页与运行时动态切回 `"local"`，点击号码拉起系统拨号盘。
+- **通用信息 `generic`**：`generic.section` 渲染纯文本语义键值与二维简表（见 [generic.section.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/generic.section.schema.json)），在尚无专属领域模型时兜底使用。
+
+---
+
+## 3. 首页自动查询与离线保留期
+
+`home` 仅可填写当前包已声明且 `cacheable: true` 的只读能力（最多 `32` 项，`ttlSeconds` 为 `30..86400` 秒，`params` JSON `≤ 4096` UTF-8 字节）：
+
+```json
+{
+  "home": [
+    { "capability": "grades.list", "params": { "term": "demo-term" }, "ttlSeconds": 900, "preload": false }
+  ]
+}
+```
+
+- **禁止加入 `home` 的能力**（即 `cacheable: false`）：`account.session`、`card.qr`、`classroom.prefetch`、`climate.command`、`faculty.reviews`、`faculty.review.submit`、`messages.*`、`page.action`、`query.controls`、`query.prefetch`。
+- **离线保留期**：`schedule.week`、`grades.list`、`exam.list` 的标准缓存最长保留 **180 天**，其余可缓存能力保留 **7 天**（同时受分区条数与字节配额约束）。刷新失败时宿主保留原快照与原始获取时间并标记过期态。
+
+## 4. 门户页面绑定（`pages`）与底部导航栏
+
+包可通过 `pages` 声明具名页面入口（`template` 支持 `notice`、`schedule`、`grades`、`card`、`library`、`exam`、`classroom`、`energy`、`climate`、`generic`、`directory`、`faculty`、`messages`、`package`；其中 `template: "package"` 须附带同包 `asset` HTML 路径），宿主按业务 `template` 自动关联同校领域视图并对同模板原生领域页去重（`cards` 仅接受 `type` 与 `defaultVariant`，不含 `id` 或 `pageId` 字段）；设置 `"tab": true` 可推荐进入底部导航栏（默认最多取前 3 个脚本 tab，用户可在「设置 → 底部导航栏」自由增删排序）：
+
+```json
+{
+  "pages": [
+    { "id": "wallet", "title": "校园一卡通", "template": "card", "tab": true }
+  ],
+  "cards": [
+    { "type": "card", "defaultVariant": "regular" }
+  ]
+}
+```
+
+## 5. 本机自建课程、`.ics` 日历导出与提醒
+
+课表详情页右上角菜单及周总览空白节次格（两步点击 `+` 防误触）支持新增、编辑与删除多周循环或单日个人自建课程：
+- 个人课程按当前 Profile 与学校持久保存在 `state/state.sqlite` 的独立 `personal_courses` 表中（支持按节次与多选教学周循环，或单日自定义时段），展示时在读取期与学校周课表动态叠加合成，绝不篡改学校课表快照，升级或切换脚本版本也不会丢失个人课程。
+- 点击导出可将当前周或已缓存的整学期有效课程导出为符合 [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545.html) 的 `.ics` 文件（内置 `timezone` 库离线转换 IANA 时区，可选附加提前 `0..1440` 分钟的 `VALARM` 提醒供系统日历应用触发）。
+
+---
+
+<!-- 交互与前台输入: https://docs.elecon.app/guide/interactions -->
+
+# 交互、查询表单与前台输入
+
+[返回目录](index.md) · 相关：[用户动线与触发逻辑](user-journey.md)、[卡片模板目录](cards.md)、[SDK 与宿主接口](sdk-and-host.md)
+
+页面展示与业务提交严格分离：打开页面或恢复缓存绝不重跑上次中断的 JS，也绝不自动触发任何写操作。
+
+## 交互方式选型
+
+| 需求场景 | 声明与调用方式 |
+|---|---|
+| 成绩 / 空教室的学校自定义筛选表单 | 同包声明 `query.controls`（`1.0`），脚本返回动态控件定义，宿主渲染原生表单并提交 `{ filters }` |
+| 前台临时补充非密码配置项（如校区选择） | `elecon.ui.requestInput` |
+| 账号密码输入与保存密码 | 声明 `accounts` 并调用 `elecon.accounts.password`（见 [登录与凭据](accounts.md)） |
+| 空调开关与温控指令 | 原生空调按钮调用 `climate.command`（脚本内按需短轮询只读状态核实后，宿主单次调用 `climate.status` 刷新缓存） |
+| 扫码、现场拍照、选图与定位 | 声明 `scanner` / `deviceInputs` 并在前台调用 `elecon.ui.scanQRCode` 等端口 |
+| 高度定制的包内交互表单（如签到） | 声明 `pages[].template = "package"` 包内零出网 HTML 页，通过 `window.eleconPage` 受控交互（见 [WebView 与包内本地页面](browser.md#4-包内零出网本地页面template-package)） |
+
+注意：manifest 不存在 `actions` 或 `onClick` 字段，打包器会直接拒绝未知动作声明。
+
+## 1. 单次脚本调用的生命周期
+
+1. 宿主在入队前捕获参数深拷贝与精确来源（`packageId` + `digest`），取得运行权后再复核当前 Profile、学校、来源有效性与取消状态。
+2. 新建 QuickJS 实例注入全局 `elecon` 与标准 Web API，加载入口模块并调用目标处理器，等待返回的 `Promise` 结算（未纳入返回 `Promise` 的悬空异步工作不具备后台存活保证）。
+3. 常规无交互只读调用墙钟预算约 `35s`，具备前台交互能力的调用墙钟预算最长 `120s`（其中 `elecon.browser.interact` 的有界网页等待独立计时）。应用退后台会取消普通在途调用与排队消费者；前台输入被用户关闭时通常返回 `null`，切勿将用户取消伪造为空业务列表。
+
+## 2. 脚本动态查询表单（`query.controls`）
+
+依据 ，宿主提供固定原生控件组件，由脚本按本校实际筛选维度动态声明字段实例（当前支持目标 `target` 为 `"grades.list"` 与 `"classroom.available"`，完整 Schema 见 [query.controls.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/query.controls.schema.json)，类型示例见 [query-forms.ts](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/examples/query-forms.ts)）：
+
+```json
+{
+  "target": "classroom.available",
+  "title": "教室筛选",
+  "submitLabel": "查询",
+  "controls": [
+    { "id": "minimumSeats", "kind": "number", "label": "教学座位数至少", "integer": true, "minimum": 1 },
+    { "id": "maximumFloor", "kind": "number", "label": "最高楼层", "integer": true, "minimum": 1 },
+    { "id": "accessible", "kind": "boolean", "label": "需要无障碍设施" }
+  ]
+}
+```
+
+用户点击提交按钮后，宿主以 `{ "filters": { "minimumSeats": 40, "maximumFloor": 3, "accessible": true } }` 调用同包目标能力。脚本必须校验 `filters` 的字段类型与组合，不得将源站缺失属性的记录误判为满足筛选条件。
+
+| `kind` | 提交值类型 | 约束字段 |
+|---|---|---|
+| `text` | `string` | `maxLength`（`1..512`，默认 `512`） |
+| `number` | 有限 `number` | `minimum`、`maximum`、`integer: true`（`0` 为合法值） |
+| `boolean` | `boolean` | `false` 为合法值，与未填省略区分 |
+| `select` | `string` | 必填 `options: [{ value, label }]`（最多 200 项） |
+| `multiSelect` | 唯一 `string[]` | 必填 `options`，最多选择 32 项 |
+| `date` | `"YYYY-MM-DD"` | 合法公历日期 |
+| `timeRange` | `{ start, end }`（`"HH:mm"`） | 必填 IANA `timeZone`，且同日 `start < end` |
+
+级联依赖、延迟补充与草稿缓存：
+- **级联依赖（`dependsOn`）**：下游控件可声明 `dependsOn: ["campus"]`（最多 31 个无环上游字段）。当用户修改上游值时，宿主清空递归下游草稿并传入 `{ target, current, changed }` 重新拉取表单定义；上游未选时可返回 `disabled: true`、`disabledReason` 与 `options: []`。
+- **可选叶子字段延迟加载（`deferred: true`）**：需要额外请求远端目录的非必填叶子字段可先返回 `deferred: true`（不含 `initialValue`），使主表单立即展示；当上游条件就绪且用户展开可选区时，宿主单独发起 `{ target, current, load: ["roomTypes"] }` 请求，脚本返回去掉 `deferred` 并填好 `options` 的定义，宿主仅局部替换所请求字段而不覆盖用户正在编辑的其他草稿。
+- **元数据与草稿持久化**：表单定义与草稿按「Profile + 学校 + 包 `digest` + 语言 + 目标能力」存入 `state.sqlite`（定义缓存上限 15 分钟；离页保留编辑草稿，取消恢复已生效筛选，账号重新登录前持久清空同校表单缓存）。生产实现参考 `elecon-adapters` 仓的 `school-scripts/xidian/src/query_controls.js`。
+
+## 3. 临时原生输入表单（`elecon.ui.requestInput`）
+
+当用户进入前台配置流程需补充短期文本、密码或单选参数时，可调用 `elecon.ui.requestInput`（每张表单 `1..8` 个字段，`select` 最多 20 项，单次调用最多顺序弹出 8 次，用户取消返回 `null`）：
+
+```js
+async function requestCampus{
+  const answer = await elecon.ui.requestInput({
+    title: "补充查询信息",
+    message: "请选择本次查询校区。",
+    fields: [
+      {
+        id: "campus",
+        label: "校区",
+        type: "select",
+        options: [{ label: "示例校区", value: "demo-campus" }]
+      }
+    ]
+  });
+  if (answer === null) return null;
+  if (answer.campus !== "demo-campus") {
+    throw Object.assign(new Error("input_invalid_request"), { code: "input_invalid_request" });
+  }
+  return answer.campus;
+}
+```
+
+若非交互只读调用因缺少首次配置无法执行，请抛出 `elecon.errors.configRequired()`（或附带 `{ setting }` 指向具体包设置项），宿主会将该卡片标记为待配置并在批量静默刷新中跳过，直至用户完成配置。
+
+## 4. 空调控制按钮（`climate.command`）
+
+遵循显式单次触发原则：用户点击原生控制按钮 → 调用一次同包 `climate.command`（若远端物联网云存在状态回传延迟，由脚本在同一调用内执行有界只读状态回读核实，只重复只读查询、绝不重发控制命令）→ 页面随后独立调用一次 `climate.status` 刷新实测状态与本地缓存。在途期间按钮防重入，不乐观篡改设备状态；网络超时或源站未确认时必须返回或保留 `unknown`，严禁自动重试：
+
+```js
+export const capabilities = {
+  async "climate.command"(ctx, params) {
+    const device = await requireBoundDevice(ctx, params.deviceId);
+    validateDeviceSettings(device, params.command, params.settings);
+    // 仅发送一次控制请求；返回 accepted / rejected / applied / unknown
+    return sendSchoolCommandOnce(ctx, device, params.command, params.settings);
+  }
+};
+```
+
+参考实现见 `elecon-adapters` 仓西电包的 `school-scripts/xidian/src/climate.js` 与客户端原生水电空调页面。
+
+## 5. 扫码、拍照、选图、定位与消息发送
+
+按需在 `defineAdapter({ permissions })`（底层 manifest）中显式声明前台设备输入权限（，编译器会静态核对未声明的调用）：
+
+```ts
+export default defineAdapter({
+  // ...
+  permissions: {
+    scanner: true,
+    deviceInputs: ["camera", "image", "location", "file"],
+  },
+});
+```
+
+```js
+const qr = await elecon.ui.scanQRCode();           // { text, format: "qrCode" } | null
+const photo = await elecon.ui.capturePhoto();      // 剥离路径与 EXIF 的 PNG ScriptImage | null
+const picked = await elecon.ui.pickImage();        // 剥离路径与 EXIF 的 PNG ScriptImage | null
+const pos = await elecon.ui.getCurrentPosition();  // WGS84 经纬度、精度米与 UTC 时间 | null
+```
+
+- 按活动实际要求逐项请求并处理 `null`（用户取消），切勿无条件连续弹出全部权限；扫码仅返回文本内容，严禁直接请求二维码中的不可信 URL。完整示例见 [前台签到模板](https://github.com/ncc-devlab/elecon-oss/blob/main/templates/attendance/README.md)。
+- **签到地点与设备输入**：位置字段不限于 `getCurrentPosition()` 的 WGS84 观测；脚本也可以使用用户在包内页面或设置中填写/选择的常用地点（标签、地址、坐标及坐标系/来源说明），并按源站字段转换后提交。宿主不因手填、保存或模拟定位以及用户自定义设备码而设置额外拦截门槛；界面可标明来源，但不作为拒绝条件。常用地点与签到设备码保存在包声明的持久数据集，由 `window.eleconPage.storage` 与 `settings.fields` 共享编辑。人脸/活体仍需原生 SDK；`capturePhoto()`/`pickImage()` 的单张图片不能替代官方活体证明。
+- **消息发送（`messages.send`）**：由聊天页发送按钮显式触发，传入 `{ accountId, conversationId, conversationKind, clientId, text }`；仅当获得服务端确认 `messageId` 时才返回已发送状态，超时未知态严禁自动重发。
+
+---
+
+<!-- 源码包签名与依赖: https://docs.elecon.app/guide/package-signing -->
+
+# 源码包签名与依赖
+
+[返回目录](index.md) · 相关：[快速开始](quick-start.md)、[签名清单 Schema](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/signed-script-package.schema.json)
+
+学校脚本统一交付为 `*.eleconpkg` 签名包，当前唯一容器格式为 `elecon-script/1`，业务清单固定 `sdkVersion = 1`。Ed25519 公钥绑定发布者身份，三段整数 `version` 决定同发布者升级顺序，用户审查后批准具体内容摘要 `digest`。
+
+## 包结构与签名规范
+
+```text
+school.eleconpkg
+├── package.json           原始 UTF-8 签名清单载荷 P（ZIP Store 无压缩）
+├── signature.ed25519      64 字节原始 Ed25519 签名（ZIP Store 无压缩）
+└── blobs/<sha256>         按文件原文字节 SHA-256 命名的内容寻址条目（Store 或 raw DEFLATE）
+```
+
+`package.json`（载荷 `P`）包含：
+- `format`: 固定为 `"elecon-script/1"`
+- `publicKey`: `{ "algorithm": "ed25519", "value": "<32 字节公钥的标准 Base64>" }`
+- `manifest`: 规范化键序的业务清单对象
+- `entry`: 入口 ESM 模块的包内逻辑路径（例如 `"dist/adapter.mjs"` 或 `"index.js"`）
+- `files`: 按 `path` 字典序严格递增排列的完整文件表 `{ path, size, sha256 }[]`（包含入口模块、子模块、包内本地页面 HTML 及全部静态资产）
+
+安装审查页展示的**内容摘要 `D`** 为 `SHA-256(P)`（64 位小写十六进制）；**发布者指纹**为 32 字节原始公钥的 `SHA-256`。Ed25519 签名的精确 71 字节待签输入（带域隔离前缀）为：
+
+```text
+UTF8("elecon.script-package/1:ed25519:sha256") || 0x00 || SHA-256(P)
+```
+
+容量上限：
+- `package.json` 最多 `1 MiB`，`files` 最多 `1,024` 个逻辑路径；
+- `entry` 入口源码最多 `32 MiB` 合法非空 UTF-8（不含 `\0`）；
+- 单个资产文件最多 `64 MiB`（若 `pages[]` 声明 `template: "package"`，其 `asset` 主 HTML 文件须为 `1 B .. 256 KiB` 且不得与 `entry` 同路径）；
+- 全部逻辑路径原始大小总和与 `.eleconpkg` 归档总大小各限 `256 MiB`。
+
+## 展开式落盘布局与路径规则
+
+客户端导入时先在私有暂存区 `nobackup/[profiles/<id>/]trusted-packages/work/import-<rand>/` 完成 ZIP 解包、Ed25519 验签、manifest 校验与全文件 SHA-256 核验；用户批准 `digest` 后，零拷贝原子发布至 `installed/` 目录：
+
+```text
+nobackup/[profiles/<id>/]trusted-packages/
+├── work/                                  # 导入暂存、发布过渡与待回收旧版本目录（冷启动自动清扫）
+└── installed/
+    ├── <packageId>@<digest>.meta          # 64B 签名 + package.json 原文（恢复时复核 SHA-256 == digest）
+    └── <packageId>@<digest>/              # 与 files[] 1:1 对应的只读包根目录（完整 64 位 hex digest）
+        ├── dist/adapter.mjs
+        └── assets/...
+```
+
+为确保同一份签名包在 Android、iOS/macOS（大小写不敏感 APFS）、Linux 与 Windows（NTFS）展开完全一致且无路径逃逸，打包器与宿主共同强制以下逻辑路径规则：
+1. 路径长度 `1..255` 字节，使用单 `/` 分隔，每段仅允许 ASCII `[A-Za-z0-9._-]+`；
+2. 每段**禁止以 `.` 开头或结尾**（排除 `.`、`..`、隐藏文件及 Windows 尾随点截断）；
+3. 每段首个 `.` 之前的主名（忽略大小写）**不得命中 Windows 保留设备名**（`CON`、`PRN`、`AUX`、`NUL`、`COM1`–`COM9`、`LPT1`–`LPT9`）；
+4. 同一包内全部路径按 ASCII 小写折叠后必须唯一，且任一文件路径不得成为另一文件的父目录前缀；
+5. 打包输入与宿主读取全程拒绝符号链接（symlink）。
+
+物理 1:1 展开后，包内 ESM 入口可直接使用 `./`、`../` 相对 `import` 加载已签入 `files[]` 的其他 `.mjs`/`.js` 模块，包内本地页面（`template: "package"`）也可直接以相对路径引用同包静态子资源。
+
+## 随包交付只读资产与模型权重
+
+通过 `--assets` 传入 JSON 映射文件（键为包内逻辑路径，值为相对于 `--root` 的源码文件路径），即可将词典、静态网页资源或模型权重随包签发。例如 `{"assets/labels.json": "data/labels.json"}`：
+
+```js
+const name = "assets/labels.json";
+const { size, sha256 } = await elecon.assets.stat(name);
+const bytes = await elecon.assets.readBytes(name); // 返回独立 Uint8Array，单次最多 1 MiB
+const labels = await elecon.assets.readJSON(name); // 便捷读取并解析 JSON（亦有 readText(name)）
+```
+
+大文件使用 `elecon.assets.readBytes(path, { offset, length })` 分段按需读取：
+- 单次读取最多 `1 MiB`，单次能力调用累计返回上限 `256 MiB`，每次 `stat` / `readBytes` 计入宿主调用预算；
+- 权重数值编码（如小端 `float32`）、张量形状与推理逻辑由脚本用 `DataView` / `TypedArray` 自行解析，复杂计算在层间适度让出异步微任务即可保持良好取消响应。
+
+完整示例见 [包内离线资产模板](https://github.com/ncc-devlab/elecon-oss/blob/main/templates/offline-assets/README.md)、[资产类型示例](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/examples/assets.ts) 与 客户端 QuickJS 运行时验证。
+
+## 生成密钥与签发命令
+
+推荐将发布私钥统一存放在仓库之外（例如 `~/keys/elecon/`，目录权限 `0700`、私钥权限 `0600`），避免任何私钥文件进入项目目录。在仓库根目录可直接调用通用签名脚本 `scripts/sign-package.mjs`（默认 fail-closed，指定密钥不存在时拒绝静默生成随机密钥）：
+
+```bash
+# 1. 预生成密钥对与公开公钥 JSON（写入外部目录，0600 权限）
+npx elecon sign keygen \
+  --key ~/keys/elecon/demo.pem \
+  --out ~/keys/elecon/demo.public.json
+
+# 2. 按目录构建并签名现代 defineAdapter 项目
+npx elecon sign build \
+  --project ./school-scripts/my-school \
+  --out-dir /tmp/my-school-dist \
+  --key ~/keys/elecon/demo.pem
+
+# 3. 签发单文件 manifest + source
+npx elecon sign sign \
+  --manifest docs/wiki/examples/hello/manifest.json \
+  --source docs/wiki/examples/hello/index.js \
+  --key ~/keys/elecon/demo.pem \
+  --out /tmp/demo-1.0.0.eleconpkg
+
+# 4. 查看私钥 PEM 或 OpenSSH ssh-ed25519 .pub 对应的标准公钥、指纹与 keyId
+npx elecon sign pubkey ~/keys/elecon/demo.pem
+npx elecon sign pubkey ~/.ssh/id_ed25519.pub
+
+# 5. 核验包签名、公钥指纹、内容 digest 与文件清单
+npx elecon sign inspect /tmp/demo-1.0.0.eleconpkg
+```
+
+- 也可通过环境变量 `ELECON_SCRIPT_KEY=<pem>` 指定密钥路径；底层 `npx elecon sign sign|prepare|assemble|keygen|inspect` 同样支持 `--root`、`--entry` 与 `--assets`。
+- 日常开发也可使用 `npx elecon build --manifest ... --source ... --out ...`（优先使用 `ELECON_SCRIPT_KEY`，未指定时才在本地临时目录生成 `.elecon/keys/publisher.pem`）。
+- **请妥善备份发布私钥**：`.elecon/keys/` 已列入 `.gitignore`，正式仓库严禁留存任何私钥文件。客户端在安装某 `packageId` 期间持久绑定其发布者公钥，原地升级不允许更换公钥或回滚版本（用户显式卸载后会释放该绑定，重新安装须再次审查批准）。源码包 Ed25519 签名与运行时业务接口 `elecon.signing`（P-256）完全独立。
+
+### 可选：外部或硬件签名器离线签发
+
+```bash
+# 导出规范化载荷 P 与 71 字节待签消息 message.bin
+npx elecon sign prepare \
+  --manifest docs/wiki/examples/hello/manifest.json \
+  --source docs/wiki/examples/hello/index.js \
+  --public-key /tmp/demo.public-key.json \
+  --out /tmp/demo.payload.json \
+  --message /tmp/demo.message.bin
+
+# 由外部签名器对 demo.message.bin 原始 71 字节执行标准 Ed25519（PureEdDSA，勿二次哈希或使用 Ed25519ph），
+# 生成 64 字节裸签名 demo.signature.bin 后组装自验：
+npx elecon sign assemble \
+  --payload /tmp/demo.payload.json \
+  --signature /tmp/demo.signature.bin \
+  --root docs/wiki/examples/hello \
+  --source docs/wiki/examples/hello/index.js \
+  --out /tmp/demo-1.0.0.eleconpkg
+```
+
+## 版本升级与安装规则
+
+| 操作 | 宿主校验规则 |
+|---|---|
+| 首次安装 | 绑定 `packageId → (schoolId, publicKey)`；前置依赖须已就绪；用户批准当前 `digest` |
+| 常规升级 | 保持同一 `packageId`、`schoolId` 与 `publicKey`，`version` 严格递增（同版本同 `digest` 幂等，同版本异 `digest` 拒绝） |
+| 卸载与重装 | 用户显式卸载后释放该 `packageId` 的发布者与版本绑定（启动时亦清理旧版遗留的孤立记录），重新导入按全新安装走完整审查流程；已安装扩展包的 `dependencies` 仍严格校验前置包公钥与版本区间 |
+| Debug `upsert` | 仅在 Debug 构建生效，允许同版本替换源码迭代，但仍强制验签、核对已绑定公钥、学校与前置依赖 |
+
+## 跨包前置依赖与具名会话引用
+
+扩展包可在 manifest 顶层声明同校前置依赖（最多 16 项，禁止自依赖、重复或循环）：
+
+```json
+{
+  "sdkVersion": 1,
+  "dependencies": [
+    {
+      "packageId": "school.base",
+      "publicKey": {
+        "algorithm": "ed25519",
+        "value": "<提供方 32 字节 Ed25519 公钥的标准 Base64>"
+      },
+      "minVersion": "1.0.0",
+      "maxVersionExclusive": "2.0.0"
+    }
+  ]
+}
+```
+
+前置包必须属于同一 `schoolId`、已启用、公钥匹配且满足 `minVersion <= version < maxVersionExclusive`。若前置包被禁用、卸载或升级到区间外版本，依赖包保留安装记录与启用开关，但宿主会阻止其执行并提示前置不可用，不会静默回退或越权登录。
+
+在 `accounts[].sessions[].acquisition.requires` 中跨包派生会话时，直接引用已声明在 `dependencies` 中的 `packageId`（**不携带 `digest` 字段**）：
+
+```json
+{
+  "packageId": "school.base",
+  "accountId": "ids",
+  "sessionId": "sso"
+}
+```
+
+宿主按 `dependencies` 中的公钥与版本区间解析当前已批准安装的前置包，并在单次执行期内锁定其精确 `digest`；基础包在兼容版本区间内升级时，增强包无需仅为跟随新摘要而重新打包发布。注意：`dependencies` 不提供跨包 JS 模块 `import`，同校凭据寻址规则仍见 [登录与凭据](accounts.md)。
+
+## 官方基础包与第三方扩展包的独立签名密钥
+
+官方仓库与官方适配器仓仅签发并维护官方基础包；第三方或社区扩展包均在独立外部仓库通过 npm 安装的 `@elecon/cli` 以各自独立 Ed25519 私钥签发：
+
+- **官方基础包（`elecon-adapters` 仓）**：由官方独立包发布私钥在受保护环境中签发，客户端内置官方包双公钥信任锚：
+  - 日常主公钥指纹：`902753c394593ed65ee8bbea7d25e0cb603713e72b979b9b3dfce38ff08d7162`（`keyId: 902753c394593ed6`）；
+  - 外置硬件恢复公钥指纹：`c6a7683b62998e714c30f829c433e7f2203788f5a4733c6512b04371005c350f`（`keyId: c6a7683b62998e71`）；
+- **第三方 / 社区扩展包**：由各自作者使用独立私钥（严禁复用官方基础包密钥）通过通用签名脚本或 `@elecon/cli`（`npx elecon build --key <pem>`）构建签发，并通过 `dependencies` 锁定对应学段官方基础包的发布者公钥与兼容版本区间 `[1.0.0, 2.0.0)`，脱离官方目录自行流转并由用户在客户端本地导入审查。
+
+```bash
+# 在官方适配器仓使用通用签名脚本构建西电官方基础包（可指定任意外部密钥路径）
+npm run sign -- --target xidian --key <path/to/publisher.pem>
+```
+
+在 CI 无私钥环境中，构建器自动校验已提交 `.eleconpkg` 签名与重建载荷一致。用户按「先安装对应学段基础包 → 再按需导入第三方/社区扩展包」的顺序导入即可。
+
+---
+
+<!-- 调试、验证与交付: https://docs.elecon.app/guide/debugging -->
+
+# 调试、验证与交付
+
+[返回目录](index.md) · 建议先完成：[快速开始](quick-start.md)
+
+## 1. 常见问题分层排查
+
+| 现象 | 优先核查项 |
+|---|---|
+| 无法打包签发 | `elecon.package.ts` 默认导出是否为 `defineAdapter` / `defineVariants`、`permissions` 是否完整声明全部用到的宿主端口（遗漏时报 `script_package_permission_undeclared`）、`sdkVersion: 1`、逻辑路径规则（禁止首尾 `.` 与 Windows 保留设备名）、同包能力依赖与文件体积上限 |
+| 安装成功但首页不显示卡片 | 当前选定 `schoolId` 是否一致、包是否启用、`cards[].type` 及配套必需能力是否齐全、看板编辑中是否被隐藏 |
+| 调用运行报错 | `export const capabilities` 导出键名、参数 Schema、QuickJS 支持的 API 范围、固定错误码与返回 JSON Schema 校验 |
+| HTTP 请求被拒绝（`network_denied`） | `network.origins` 是否包含精确协议/主机/端口及全部重定向目标跳、`ipAllow` 限制、声明的纯 JS 隧道（`tunnelId` / `tunnelPackageId`）会话是否已登录就绪 |
+| 登录后业务仍报 `authentication_required` | 登录流是否真正向业务 API 核验过会话、Cookie 快照是否覆盖 API 路径与域名、母会话到子会话的 `exchange` 是否生效 |
+| 升级包后仍看到旧结果 | 是否已重新导入并批准新版本 `digest`、页面是否绑定了另一个包来源、本地缓存的获取时间与 TTL |
+| 后台预加载中无法弹窗或打开网页 | `preload: true` 与 `interactive: false` 调用严格禁止任何 UI/浏览器交互，须放到用户主动触发的前台入口 |
+| 包内本地页面（`template: "package"`）无法请求外部接口 | `PackagePage` 强制 100% 零外部网络出网，所有远端只读查询必须经 `window.eleconPage.query(...)` 委托同包后台能力完成 |
+| 控制或提交超时 | 必须保留 `unknown` 状态提示用户核实，严禁在 catch 分支或重登后自动重发写请求 |
+
+## 2. 离线验证入门示例
+
+先运行 [快速开始的打包命令](quick-start.md#4-打包导入与查看)，再用仓库已安装的 Ajv 离线校验 `hello` 示例的输出契约（无需联网）：
+
+```bash
+node --input-type=module <<'JS'
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import Ajv2020 from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+
+const source = readFileSync('docs/wiki/examples/hello/index.js', 'utf8');
+const module = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+const result = await module.capabilities['generic.section']({}, { section: 'welcome' });
+const schema = JSON.parse(readFileSync('contract/schema/generic.section.schema.json', 'utf8'));
+const ajv = new Ajv2020({ strict: false });
+addFormats(ajv);
+const validate = ajv.compile(schema);
+assert.equal(validate(result), true, JSON.stringify(validate.errors));
+assert.equal(result.sectionId, 'welcome');
+console.log('Wiki offline example: PASS');
+JS
+```
+
+注意：Node 离线单测可直接引入 `@elecon/sdk/testing`（提供与真机对齐的 `createAdapterHarness`、`createMockContext`、`withMockElecon` 与 `assertSerializableOutput`，支持 `allowedOrigins` 域名白名单拦截、`fetch` `clone()`/`bodyUsed`/`tunnel`/`timeoutMs`、`assets.stat` `{ size, sha256 }`、`assets.readText`/`readJSON` 与 `allowedCredentials` 锁校验），配合 `@elecon/cli` 的 `loadAdapter` / `validatorFor` 与单命令 `npx elecon verify <dir> --json`、`npx elecon run <dir> <capability> --fixture <routes.json>` 完成本地全门禁与沙箱联调；宿主真实行为仍须在客户端 QuickJS 与目标平台 WebView 中核实。
+
+### 2.1 免真机即时预览工作台（`elecon preview`）
+
+开发期无需安装 Flutter 或打包真机安装包，可直接在本机启动浏览器预览台（仅监听 `127.0.0.1`，内存凭据关闭即销毁，严格执行 `manifest.network.origins` 白名单与 v1.0 JSON Schema 实时校验）：
+
+```bash
+# 直连模式（例如配合 sandbox.elecon.app 靶场或学校实网联调，监听源码热重载）
+npx elecon preview ./my-school --live
+
+# 离线夹具回放模式（配合 `elecon har sanitize` 生成的 routes.json）
+npx elecon preview ./my-school --fixture ./my-school/tests/fixtures/routes.json
+```
+
+工作台提供三栏视图：左侧为能力列表 / JSON 参数 / 账号登录与持久设置；中间为移动端卡片预览、安装审查弹窗预览（`ScriptInstallReviewDialog` 域名与权限映射）与零出网 `PackagePage` 沙箱 `iframe`；右侧实时显示 v1.0 Schema 校验结果、出网域名白名单追踪与 `ctx.log` 日志。
+
+## 3. 错误分类与脱敏日志
+
+### 结构化错误与取消边界（`elecon.errors`）
+
+- **统一脚本语义构造器**：
+  - `throw elecon.errors.authRequired({ account?, session? })`（映射为 `authentication_required`，只读非独占能力带 `exchange` 子会话时宿主自动换票重试一次；否则精确引导对应账号/会话登录）
+  - `throw elecon.errors.configRequired({ setting? })`（映射为 `configuration_required`，提示前往设置并在静默预加载中跳过）
+  - `throw elecon.errors.unavailable({ retryAfter? })`（映射为 `source_unavailable`，学校服务器 `5xx` 或维护停机时保留旧缓存并提示稍后重试）
+  - `throw elecon.errors.invalidResponse(reason?)`（映射为 `source_response_invalid`，学校页面改版或字段解析异常时保留旧缓存并提示接口格式异常）
+  - `throw elecon.errors.invalidInput(reason?)`（映射为 `input_invalid_request`）
+  - `throw elecon.errors.timeout(reason?)` / `authTimeout(reason?)`（映射为 `script_timeout` / `authentication_timeout`）
+  - `throw elecon.errors.business(localCode, message?)`（映射为 `script_business_error` 并附带 `businessCode: "<packageId>:<localCode>"`；优先展示 `locales` 中 `"error.<localCode>"`，否则回退经控制符清理、凭据防泄漏校验与 `≤ 160` 字符自动截断的 `message`）
+  - `throw elecon.errors.cancelled({ reason? })`（映射为 `input_cancelled`，将交互返回 `null` 或 `status: "closed"` 的用户取消交由宿主统一处理）
+- **宿主错误、取消与超时识别函数（`elecon.errors.isHostError(err)` / `isCancelled(err)` / `isTimeout(err)`）**：在 `catch (err)` 中捕获到宿主抛出的受控错误或取消时返回 `true`，脚本**必须直接 `throw err` 原样重抛**，切勿改写为 `authRequired`：
+
+| 宿主受控 `code` | 含义与宿主行为 |
+|---|---|
+| `authentication_timeout` / `script_cancelled` | 可见网页认证超时或用户离开页面取消 |
+| `network_denied` | 目标 URL/IP 超出包 `network` 声明范围 |
+| `credential_persist_failed` / `account_storage_failed` | 底层 `H / S` 凭据库落盘失败，必须中止依赖该记录的后续外部操作 |
+| `account_interactive_fallback` | 用户在密码框主动点击「使用学校网页登录」，脚本据此切入 `browser.interact` |
+| `input_*` / `scanner_*` / `device_input_*` | 前台表单、扫码或相机/定位取消、忙碌或权限拒绝 |
+
+未通过 `elecon.errors.*` 构造的普通 JS 异常（如 `TypeError`）一律被宿主隔离为 `adapter_failed`（UI 仅展示通用提示，脱敏摘要写入本地调试日志）；HTTP `4xx`/`5xx` 仍会正常解析出 `Response` 对象，脚本须检查 `response.ok` / `response.status`。
+
+宿主可跨越桥接抛出的**完整**失败码集合见 [contract/host-error-codes.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/host-error-codes.json)（单一事实源，由此导出 `@elecon/sdk` 导出的 `HostErrorCode` 联合类型 [host_error_codes.d.ts](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/generated/ts/host_error_codes.d.ts)）。上表只是其中最常见的几项；遇到未列出的 `code` 时以该文件为准。
+
+### 脱敏运行日志
+
+使用 `elecon.log("info", "campus_session_probe_started")` 输出固定阶段标记，**严禁记录密码、Cookie、Token、学号、原始请求/响应体、DOM 片段或二维码原文**。Debug 构建会将脱敏后的 JSONL 日志写入私有 `debug-tools/logs/dev-log.jsonl`（单文件目标上限 `4 MiB`，轮转时 gzip 打包为 `dev-log.jsonl.1.gz`、`.2.gz`、`.3.gz`，`.1.gz` 最新、最多保留 3 份归档并在超出时删除最旧归档；内存 UI 环缓冲显示最近 500 条；Release 构建不落盘调试日志）。
+
+宿主诊断统一使用 `host/1` 记录，字段按固定顺序输出并做 token 净化：
+
+```text
+host/1 event=script.http trace=<id> capability=grades.list method=GET elapsedMs=42 waitMs=3 url=https://host/path result=ok status=200 queueMs=3 ...
+```
+
+固定字段包括 `event`、`trace`、`capability`、`method`、`elapsedMs`、`waitMs`、`url`、`result`、`slotChange`、`runningSlots`/`waitingSlots`/`slotLimit`；其余字段按名称排序。URL 仅保留经 `formatUrlForLog` 脱敏后的无参地址，不得携带 header/body、Cookie、Token 或异常原文。槽位变更使用 `event=slot.change` 记录等待、获取、释放、取消与过期。
+
+## 4. Android / 桌面端 Debug CLI（`scripts/elecon-debug.py`）
+
+Debug 构建的应用（包名 `com.ncclab.elecon`）在前台且已解锁目标 Profile 时，自动启用私有文件调试收件箱（；Profile / Release 构建完全不包含该入口）。
+
+先以 Debug 模式启动客户端并停留在前台：
+
+```bash
+cd client
+bash tool/with_build_time.sh fvm flutter run --debug
+```
+
+### 包热替换与日志追踪
+
+在仓库根目录直接调用零外部依赖的 Python 3 CLI（多设备可前置 `--serial SERIAL`，桌面端可前置 `--local /path/to/application-support/debug-tools`）：
+
+```bash
+# 查看当前前台 Profile 与已安装脚本包列表
+python3 scripts/elecon-debug.py status
+
+# 同版本快速迭代：在适配器仓重新打包签发 .eleconpkg 后直接替换安装（仍强制验签与核对已绑定公钥）
+npx elecon build --project school-scripts/xidian --out-dir /tmp/elecon-packages
+python3 scripts/elecon-debug.py put /tmp/elecon-packages/school-xidian-undergraduate.eleconpkg
+
+# 监听专用输出目录内的 *.eleconpkg 增删改自动同步，或卸载指定包
+python3 scripts/elecon-debug.py sync /tmp/elecon-packages --watch
+python3 scripts/elecon-debug.py remove enhancement-xidian-undergraduate-chaoxing
+
+# 实时跟随调用与 HTTP 各阶段耗时（queue / dns / connect / headers / body）或按 trace 导出
+python3 scripts/elecon-debug.py logs --follow --category runtime --tail 50
+python3 scripts/elecon-debug.py traces --limit 5
+python3 scripts/elecon-debug.py logs --trace TRACE_ID --output /tmp/elecon-call.jsonl
+```
+
+### 真机语义树 UI 自动化操作
+
+无需坐标点击或额外输入法，直接通过 Flutter Semantics 树导航、填表与触发动作（快照绝不导出输入框当前文本值）：
+
+```bash
+python3 scripts/elecon-debug.py pages
+python3 scripts/elecon-debug.py open feature/faculty
+python3 scripts/elecon-debug.py ui
+python3 scripts/elecon-debug.py input --label '教师姓名或关键词' --text '王'
+python3 scripts/elecon-debug.py act tap --label '查询'
+python3 scripts/elecon-debug.py --timeout 30 wait --label '查询' --action tap
+python3 scripts/elecon-debug.py back
+```
+
+西电包的离线夹具回归与登录后真机页面巡检命令见 `elecon-adapters` 仓的 `school-scripts/xidian/README.md`。
+
+### 底层私有收件箱文件协议
+
+宿主每约 1 秒扫描一次 `files/debug-tools/inbox/`（单轮最多处理 8 条 32 位小写十六进制 `<requestId>.json` 请求；先写 `.tmp` 再原子重命名）：
+
+| 操作 `operation` | 请求附加字段与暂存文件 | 说明 |
+|---|---|---|
+| `upsert` | 先将签名包原子写为 `inbox/<requestId>.eleconpkg`，再在 `<requestId>.json` 中携带 `"digest": "<package.json 的 64 位 hex SHA-256>"` | 宿主流式验签并核对 `digest`、已绑定公钥、学校与前置依赖后完成同版本替换 |
+| `remove` | `"packageId": "<已安装包 ID>"` | 取消在途运行并移除该包安装记录 |
+| `pages` / `open` / `back` / `ui` / `input` / `act` | `page`、`target`、`text`、`action` 等语义树参数 | 要求 `status.uiProtocol == 1`；结果写入 `results/<requestId>.json`（最多保留 64 份） |
+
+## 5. 交付前检查清单
+
+| 改动类型 | 推荐命令 |
+|---|---|
+| 仅文档 / 注释 | 检查相对链接与示例语法 |
+| 学校适配器实现 | `npx elecon doctor <dir>` · `npx elecon verify <dir> --json` · `npm run check` |
+| 在线契约预览 | `npx elecon preview <dir> --live`（配合 `https://sandbox.elecon.app` 靶场） |
+
+提交代码时保持单一目的原子提交，新增依赖须确认许可证兼容，且严禁提交任何真实学生隐私、凭据、未脱敏抓包或私钥。
+
+---
+
+<!-- 安全模型与权限边界: https://docs.elecon.app/guide/security -->
+
+# Elecon 安全模型与信任边界
+
+本文面向学校脚本开发者与用户，公开说明 Elecon 的安全设计目标、权限与凭据隔离模型、`H / S` 两档存储策略及明确不设防范围。
+
+---
+
+## 1. 安全边界四原则
+
+### P1. 防凭据远程窃取与脚本请求外泄（核心设防）
+- **凭据归属隔离**：账号密码、Cookie、令牌、校园网隧道会话与独立服务签名私钥由宿主按 `Profile + schoolId` 集中保管；UI 层仅读取无值元数据，脚本仅能通过受控桥接读取当前授权学校凭据。
+- **声明式出网白名单**：脚本 `fetch`、WebSocket 与受控 WebView 仅允许访问包 `manifest.network` 声明并经用户安装审查批准的精确 `scheme://host[:port]` 源或受控多级子域通配 `scheme://*.domain[:port]`（严格按 DNS 标签数组尾部逐段匹配，禁止 `*.com` / `*.edu.cn` / `*.ac.cn` 等顶级或二级公共注册后缀通配，不对第三方云平台设黑名单；非教育网域名在打包摘要与安装审查弹窗醒目高亮提示，交由用户知情拍板）；跨源 HTTP 重定向自动剥离 `Cookie`、`Authorization`、自定义请求头与请求体。
+- **零逃逸面与零公共中转**：QuickJS Isolate 不暴露原始 TCP/UDP 套接字、本地文件系统、子进程或原生 FFI；校园内网由学校脚本包内声明的纯 JS 应用隧道经独立 QuickJS Worker 与受控 `socket.openTls` 白名单端点（强制系统根 CA 或包安装审查明确披露的固定 CA / SHA-256 锚点，永不提供裸关闭证书校验，且 `network.tls` 永不放宽 TLSNotary）直连学校网关，客户端宿主零内嵌私有 VPN 原生库，任何公共分发节点均不持有学生凭据或中转私密流量。
+
+### P2. 保障包流传一致性，防止分发过程污染（核心设防）
+- **确定性签名容器（`elecon-script/1`）**：分发包（`.eleconpkg`）以带域分离前缀（`elecon.script-package/1:ed25519:sha256\0`）的 Ed25519 签名锁定规范化 `package.json`，并在导入阶段对包内全部源码与只读资产逐文件核验 SHA-256，杜绝传输篡改、ZIP 夹带或重复键歧义；批准安装展开后，运行期直接信任应用私有目录文件（契合 P4）。
+- **跨包依赖锚定**：增强包（如跨平台课堂插件）声明依赖时同时绑定基础包发布者公钥与 SemVer 版本区间，防止第三方伪造同名基础包劫持共享认证态。
+
+### P3. 用户的知情同意作为最终拍板（最高裁决权）
+- **透明提示而非越权死锁**：宿主的职责是把风险事实（请求的学校、能力、出网域名、发布者公钥或版本变化、存储状态异常）清晰呈现给用户，而不是替用户做不可推翻的拒绝。
+- **用户拥有最终决定权**：脚本首次安装、升级、换钥重装、版本回退、损坏凭据库重置以及真实校园业务写操作（选课、评价投稿、签到等），均以知情用户在前台的明确确认为最终权威；展示、预取与后台任务绝不静默代发写操作。
+
+### P4. 不做用户本地环境不安全时的防御（明确不设防）
+- **信任本机沙箱与设备持有人**：Elecon 假定操作系统应用私有目录隔离有效，且操作设备的用户本人可信。
+- **不设防范围**：**不防御** Root / 越狱环境、本机高权限恶意软件、物理夺取已解锁手机、内存转储 / 调试器附加、系统级备份提取，也**不限制**用户本人使用的截屏、密码管理器自动填充、系统网络代理或系统辅助定位。凡仅针对“不安全本机环境”且损害可用性、性能或用户控制权的机制，均视为过度防御并应予收敛。
+
+---
+
+## 2. 本地凭据存储模型（`H / S` 两档持久化）
+
+所有真实用户 Profile 均默认持久化保存脚本授权、凭据与业务缓存，本地凭据仅设 `H / S` 两档：
+
+| 档位 | 触发条件 | 行为与用户提示 |
+|---|---|---|
+| **`H`（硬件密钥保护）** | 当前设备具备可用硬件密钥库（Android Keystore StrongBox/TEE、iOS Secure Enclave） | 默认启用。使用非导出硬件密钥包裹随机 DEK 后落盘保存凭据库。 |
+| **`S`（软件持久存储）** | 当前设备无硬件密钥库（如桌面端、iOS 模拟器或无 TEE/SE 设备） | **默认直接启用并继续持久存储**。首次落入 `S` 档时仅弹出一次非阻断提示条，并在账户页展示温和提示图标，**不弹窗强制用户选择，也不降级为关闭即丢数据的内存模式**。 |
+
+> `InMemorySecureStore` 仅保留用于宿主启动前同步占位、内部快照投影与自动化单测，不再作为用户 Profile 存储档位。
+
+---
+
+---
+
+## 3. 运行时核心防线概览
+
+1. **声明式网络外泄边界**：脚本 `fetch`、WebSocket 与受控 WebView 仅允许访问包声明并经用户批准的 `scheme://host[:port]` 源或受控多级子域通配（禁止 `*.com` / `*.edu.cn` 等公共后缀通配）；跨源重定向自动剥离敏感请求头与请求体；实验性零能力只读包（`hostReads`）在契约、打包与宿主三端强制禁止网络、隧道、浏览器与 TLSNotary。
+2. **包签名与完整性校验**：`elecon-script/1` 分发包以带域分离前缀的 Ed25519 签名锁定清单并逐文件校验 SHA-256；安装前向用户清晰展示学校、能力、域名与发布者公钥；跨包依赖绑定目标发布者公钥与 SemVer 版本区间。
+3. **身份隔离与前台写操作**：凭据按 `Profile + schoolId` 严格隔离；换号自动清理同校旧业务缓存；写操作仅由用户前台明确交互触发，结果未知时保留 `unknown` 不自动重发；运行日志按类别脱敏，不记录密码、Cookie 或请求正文。
+
+---
+
+<!-- 40 项能力契约参考: https://docs.elecon.app/reference/capabilities -->
+
+# 能力契约参考（40 项）
+
+本页由 `contract/script-capabilities.json` 自动生成（单基线 `schemaVersion = "1.0"`），与 `@elecon/cli` 内置的 `npx elecon schema --list` 保持 100% 一致。
+
+> 精确字段校验与合法输出示例可直接在本地运行 `npx elecon schema <capability> --example --json`。
+
+| 能力 ID | 说明 | 策略标记 | 默认 TTL | 参数 Schema | 输出 Schema |
+|---|---|---|---|---|---|
+| `account.session` | 脚本声明账号状态及显式登录；状态检查无交互，禁止预加载与缓存。 | 前台 · 独占 | — | [`params.account.session.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.account.session.schema.json) | [`account.session.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/account.session.schema.json) |
+| `calendar.academic` | 获取校历 | 可缓存 · 默认预取 | 3600s | — | [`calendar.academic.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/calendar.academic.schema.json) |
+| `card.balance` | 获取一卡通余额 | 可缓存 · 默认预取 | 120s | — | [`card.balance.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/card.balance.schema.json) |
+| `card.qr` | 获取短时校园卡二维码图片 | — | — | — | [`card.qr.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/card.qr.schema.json) |
+| `card.transactions` | 获取一卡通交易流水 | 可缓存 | 300s | [`params.card.transactions.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.card.transactions.schema.json) | [`card.transactions.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/card.transactions.schema.json) |
+| `classroom.available` | 查询空教室 | 可缓存 | 86400s | [`params.classroom.available.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.classroom.available.schema.json) | [`classroom.available.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/classroom.available.schema.json) |
+| `classroom.buildings` | 列出教学楼（空教室 discovery） | 可缓存 | 86400s | [`params.classroom.buildings.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.classroom.buildings.schema.json) | [`classroom.buildings.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/classroom.buildings.schema.json) |
+| `classroom.prefetch` | 空教室近期候选参数规划（只读离线生成） | — | — | [`params.classroom.prefetch.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.classroom.prefetch.schema.json) | [`classroom.prefetch.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/classroom.prefetch.schema.json) |
+| `climate.command` | climate.command | 前台 · 写操作 · 独占 | — | [`params.climate.command.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.climate.command.schema.json) | [`climate.command.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/climate.command.schema.json) |
+| `climate.devices` | climate.devices | 可缓存 | 30s | — | [`climate.devices.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/climate.devices.schema.json) |
+| `climate.status` | climate.status | 可缓存 | 30s | [`params.climate.status.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.climate.status.schema.json) | [`climate.status.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/climate.status.schema.json) |
+| `directory.phones` | 学校公开电话黄页 | 可缓存 · 默认预取 | 86400s | [`params.directory.phones.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.directory.phones.schema.json) | [`directory.phones.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/directory.phones.schema.json) |
+| `energy.meters` | energy.meters | 可缓存 | 300s | — | [`energy.meters.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/energy.meters.schema.json) |
+| `energy.usage` | 获取水电用量 | 可缓存 | 900s | [`params.energy.usage.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.energy.usage.schema.json) | [`energy.usage.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/energy.usage.schema.json) |
+| `exam.list` | 获取考试安排 | 可缓存 · 默认预取 | 1800s | [`params.exam.list.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.exam.list.schema.json) | [`exam.list.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/exam.list.schema.json) |
+| `faculty.review.submit` | 用户显式投稿；不可缓存或自动重放 | 前台 · 写操作 · 独占 | — | [`params.faculty.review.submit.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.faculty.review.submit.schema.json) | [`faculty.review.submit.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/faculty.review.submit.schema.json) |
+| `faculty.reviews` | 来源维护归属的统一教师评价 | 前台 | — | [`params.faculty.reviews.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.faculty.reviews.schema.json) | [`faculty.reviews.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/faculty.reviews.schema.json) |
+| `faculty.search` | 检索学校公开教师资料 | 可缓存 | 3600s | [`params.faculty.search.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.faculty.search.schema.json) | [`faculty.search.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/faculty.search.schema.json) |
+| `generic.section` | 通用兜底域：长尾/冷门校园数据，由本体渲染，adapter 只给数据+语义角色（见 设计规范 §3.6） | 可缓存 | 900s | [`params.generic.section.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.generic.section.schema.json) | [`generic.section.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/generic.section.schema.json) |
+| `gpa.summary` | 获取绩点汇总 | 可缓存 | 3600s | [`params.gpa.summary.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.gpa.summary.schema.json) | [`gpa.summary.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/gpa.summary.schema.json) |
+| `grades.list` | 获取学期成绩列表 | 可缓存 · 默认预取 | 3600s | [`params.grades.list.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.grades.list.schema.json) | [`grades.list.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/grades.list.schema.json) |
+| `library.loans` | 获取当前借阅列表 | 可缓存 · 默认预取 | 1800s | — | [`library.loans.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/library.loans.schema.json) |
+| `library.search` | 检索书目 | 可缓存 | 3600s | [`params.library.search.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.library.search.schema.json) | [`library.search.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/library.search.schema.json) |
+| `messages.conversations` | messages.conversations | 前台 | — | [`params.messages.conversations.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.messages.conversations.schema.json) | [`messages.conversations.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/messages.conversations.schema.json) |
+| `messages.enrich` | 前台会话可选信息的稀疏补全（设计规范/108） | 前台 | — | [`params.messages.enrich.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.messages.enrich.schema.json) | [`messages.enrich.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/messages.enrich.schema.json) |
+| `messages.history` | messages.history | 前台 | — | [`params.messages.history.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.messages.history.schema.json) | [`messages.history.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/messages.history.schema.json) |
+| `messages.image` | 读取同来源消息图片 | 前台 | — | [`params.messages.image.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.messages.image.schema.json) | [`messages.image.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/messages.image.schema.json) |
+| `messages.list` | messages.list | 前台 | — | [`params.messages.list.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.messages.list.schema.json) | [`messages.list.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/messages.list.schema.json) |
+| `messages.open` | 显式浏览同来源消息网页 | 前台 · 独占 | — | [`params.messages.open.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.messages.open.schema.json) | [`messages.open.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/messages.open.schema.json) |
+| `messages.send` | messages.send | 前台 · 写操作 · 独占 | — | [`params.messages.send.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.messages.send.schema.json) | [`messages.send.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/messages.send.schema.json) |
+| `messages.session` | messages.session | 前台 · 独占 | — | [`params.messages.session.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.messages.session.schema.json) | [`messages.session.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/messages.session.schema.json) |
+| `notice.detail` | 获取通知详情 | 可缓存 | 86400s | [`params.notice.detail.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.notice.detail.schema.json) | [`notice.detail.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/notice.detail.schema.json) |
+| `notice.list` | 获取通知列表 | 可缓存 · 默认预取 | 900s | [`params.notice.list.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.notice.list.schema.json) | [`notice.list.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/notice.list.schema.json) |
+| `page.action` | 包内页面同包前台动作（仅前台、不缓存、须用户手势逐次准入） | 前台 · 写操作 · 独占 | — | [`params.page.action.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.page.action.schema.json) | [`page.action.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/page.action.schema.json) |
+| `page.query` | 包内页面同包只读查询（不缓存、仅同包页面调用，不得发起写副作用） | — | — | [`params.page.query.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.page.query.schema.json) | [`page.query.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/page.query.schema.json) |
+| `profile.me` | 获取当前用户资料 | 可缓存 · 默认预取 | 3600s | — | [`profile.me.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/profile.me.schema.json) |
+| `query.controls` | 同包只读查询表单（设计规范/082；1.0保留设计规范语义） | — | — | [`params.query.controls.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.query.controls.schema.json) | [`query.controls.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/query.controls.schema.json) |
+| `query.prefetch` | 学校提供完整只读补齐计划 | — | — | [`params.query.prefetch.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.query.prefetch.schema.json) | [`query.prefetch.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/query.prefetch.schema.json) |
+| `schedule.week` | 获取指定周课表 | 可缓存 · 默认预取 | 900s | [`params.schedule.week.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.schedule.week.schema.json) | [`schedule.week.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/schedule.week.schema.json) |
+| `term.list` | 获取学年学期列表 | 可缓存 | 86400s | [`params.term.list.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.term.list.schema.json) | [`term.list.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/term.list.schema.json) |
+
+---
+
+<!-- 宿主错误码参考: https://docs.elecon.app/reference/host-errors -->
+
+# 宿主错误码参考（151 个）
+
+本页由 `contract/host-error-codes.json` 自动生成。脚本推荐通过 `elecon.errors.*` 构造语义错误；遇到 `errors.isHostError(err)` 时必须原样重抛，严禁静默吞掉。
+
+## `account_*`（14）
+
+- `account_attempt_invalid`
+- `account_attempt_limit`
+- `account_event_limit`
+- `account_interactive_fallback`
+- `account_invalid_event`
+- `account_invalid_input`
+- `account_invalid_request`
+- `account_manual_login_required`
+- `account_not_declared`
+- `account_password_unavailable`
+- `account_recovery_blocked`
+- `account_silent_unavailable`
+- `account_storage_failed`
+- `account_storage_invalid`
+
+## `adapter_*`（1）
+
+- `adapter_failed`
+
+## `app_*`（11）
+
+- `app_tunnel_authentication_required`
+- `app_tunnel_cancelled`
+- `app_tunnel_connection_failed`
+- `app_tunnel_dns_failed`
+- `app_tunnel_internal_error`
+- `app_tunnel_invalid_configuration`
+- `app_tunnel_not_authorized`
+- `app_tunnel_required`
+- `app_tunnel_timeout`
+- `app_tunnel_tls_failed`
+- `app_tunnel_unavailable`
+
+## `asset_*`（5）
+
+- `asset_not_found`
+- `asset_path_invalid`
+- `asset_range_invalid`
+- `asset_read_failed`
+- `asset_read_limit`
+
+## `authentication_*`（2）
+
+- `authentication_required`
+- `authentication_timeout`
+
+## `browser_*`（10）
+
+- `browser_closed`
+- `browser_failed`
+- `browser_interaction_invalid`
+- `browser_interaction_invalid_result`
+- `browser_interaction_limit`
+- `browser_navigation_blocked`
+- `browser_navigation_changed`
+- `browser_not_loaded`
+- `browser_result_limit`
+- `browser_unavailable`
+
+## `capability_*`（2）
+
+- `capability_missing`
+- `capability_not_declared`
+
+## `concurrent_*`（1）
+
+- `concurrent_request_limit`
+
+## `configuration_*`（1）
+
+- `configuration_required`
+
+## `credential_*`（2）
+
+- `credential_descriptor_conflict`
+- `credential_scope_mismatch`
+
+## `data_*`（6）
+
+- `data_conflict`
+- `data_invalid_request`
+- `data_limit`
+- `data_not_declared`
+- `data_persist_failed`
+- `data_unavailable`
+
+## `device_*`（7）
+
+- `device_input_busy`
+- `device_input_invalid_request`
+- `device_input_invalid_result`
+- `device_input_limit`
+- `device_input_permission_denied`
+- `device_input_timeout`
+- `device_input_unavailable`
+
+## `execution_*`（1）
+
+- `execution_failed`
+
+## `fetch_*`（1）
+
+- `fetch_failed`
+
+## `file_*`（6）
+
+- `file_transfer_busy`
+- `file_transfer_failed`
+- `file_transfer_invalid_handle`
+- `file_transfer_invalid_request`
+- `file_transfer_limit`
+- `file_transfer_unavailable`
+
+## `header_*`（1）
+
+- `header_size_limit`
+
+## `host_*`（2）
+
+- `host_call_limit`
+- `host_failed`
+
+## `identity_*`（2）
+
+- `identity_inactive`
+- `identity_mismatch`
+
+## `input_*`（6）
+
+- `input_busy`
+- `input_cancelled`
+- `input_invalid_request`
+- `input_invalid_result`
+- `input_limit`
+- `input_unavailable`
+
+## `invalid_*`（9）
+
+- `invalid_browser_operation`
+- `invalid_credential_identity`
+- `invalid_credential_key`
+- `invalid_credential_namespace`
+- `invalid_credential_operation`
+- `invalid_credential_options`
+- `invalid_credential_value`
+- `invalid_fetch`
+- `invalid_limits`
+
+## `invocation_*`（1）
+
+- `invocation_cancelled`
+
+## `js_*`（3）
+
+- `js_cpu_timeout`
+- `js_memory_limit`
+- `js_stack_overflow`
+
+## `localization_*`（2）
+
+- `localization_invalid_arguments`
+- `localization_invalid_key`
+
+## `module_*`（1）
+
+- `module_not_available`
+
+## `network_*`（1）
+
+- `network_denied`
+
+## `non_*`（1）
+
+- `non_json_output`
+
+## `output_*`（1）
+
+- `output_limit`
+
+## `params_*`（1）
+
+- `params_limit`
+
+## `process_*`（1）
+
+- `process_request_limit`
+
+## `redirect_*`（1）
+
+- `redirect_limit`
+
+## `request_*`（4）
+
+- `request_body_limit`
+- `request_count_limit`
+- `request_limit`
+- `request_timeout`
+
+## `response_*`（2）
+
+- `response_body_limit`
+- `response_header_limit`
+
+## `scanner_*`（6）
+
+- `scanner_busy`
+- `scanner_invalid_request`
+- `scanner_invalid_result`
+- `scanner_limit`
+- `scanner_permission_denied`
+- `scanner_unavailable`
+
+## `scheduler_*`（1）
+
+- `scheduler_queue_limit`
+
+## `schema_*`（2）
+
+- `schema_unsupported`
+- `schema_validation_failed`
+
+## `script_*`（3）
+
+- `script_business_error`
+- `script_timeout`
+- `script_update_required`
+
+## `session_*`（10）
+
+- `session_dependency_cycle`
+- `session_derivation_blocked`
+- `session_handler_missing`
+- `session_interaction_required`
+- `session_lease_not_acquired`
+- `session_provider_missing`
+- `session_scope_invalidated`
+- `session_storage_invalid`
+- `session_storage_unavailable`
+- `session_verification_failed`
+
+## `signing_*`（2）
+
+- `signing_binding_mismatch`
+- `signing_invalid`
+
+## `source_*`（2）
+
+- `source_response_invalid`
+- `source_unavailable`
+
+## `tlsn_*`（11）
+
+- `tlsn_busy`
+- `tlsn_cancelled`
+- `tlsn_connection_failed`
+- `tlsn_http_status_refused`
+- `tlsn_internal_error`
+- `tlsn_invalid_request`
+- `tlsn_protocol_failed`
+- `tlsn_response_too_large`
+- `tlsn_set_cookie_refused`
+- `tlsn_timeout`
+- `tlsn_unavailable`
+
+## `unsupported_*`（1）
+
+- `unsupported_encoding`
+
+## `wall_*`（1）
+
+- `wall_timeout`
+
+## `websocket_*`（3）
+
+- `websocket_failed`
+- `websocket_invalid_request`
+- `websocket_unavailable`
+
+---
+
+<!-- @elecon/cli 命令速查: https://docs.elecon.app/reference/cli -->
+
+# `@elecon/cli` 与 `@elecon/sdk` 命令速查
+
+Elecon 官方 SDK 与 CLI 已发布至 npm，外部适配器项目直接安装即可完成开发、校验、预览与打包签发：
+
+```bash
+npm install -D @elecon/sdk@latest @elecon/cli@latest
+```
+
+## 常用命令
+
+| 命令 | 用途 |
+|---|---|
+| `npx elecon init --dir ./my-school --school-id demo --name "示例高校" --yes` | 一键初始化 `elecon-script/1` 骨架与离线测试 |
+| `npx elecon schema --list` | 列出全部标准能力读写属性与缓存策略 |
+| `npx elecon schema <capability> --example --json` | 查询精确输入/输出 Schema 与合法示例 JSON |
+| `npx elecon sdk-ref --json` | 输出 SDK 构造器、内置标准库、错误码与本地页类型摘要 |
+| `npx elecon har inspect <raw.har> --host <domain>` | 本机检查浏览器导出的 HAR 抓包路由 |
+| `npx elecon har sanitize <raw.har> --host <domain> --out <dir>` | 自动脱敏 Cookie、Token 与隐私字段生成离线夹具 |
+| `npx elecon check <dir>` | 编译、校验 manifest、AST 权限与分块 |
+| `npx elecon doctor [dir...] [--since <ver>] [--json]` | 核对 SDK/CLI 契约同步、升级变更与 QuickJS 兼容性 |
+| `npx elecon verify [dir...] [--skip-tests] [--json]` | 单命令全门禁：同步 + 编译确定性 + QuickJS + PII/私钥扫描 + 离线单测 |
+| `npx elecon preview <dir> --live` | 在本机浏览器实时预览适配器（可联动 `https://sandbox.elecon.app`） |
+| `npx elecon run <dir> <capability> --live --redact-for-ai` | 本机实网调用并输出脱敏诊断结构 |
+| `npx elecon build --project <dir> --key <pem>` | 构建按需分块产物并签发 Ed25519 `.eleconpkg` |
+| `npx elecon sign <subcommand>` | 密钥生成、公钥指纹查看、签名与包检查 |
+
+## 相关入口
+
+- 官方开源适配器仓库：<https://github.com/ncc-devlab/elecon-adapters>
+- 在线模拟高校靶场：<https://sandbox.elecon.app>
+- 契约与类型声明镜像：<https://github.com/ncc-devlab/elecon-oss/tree/main/contract>

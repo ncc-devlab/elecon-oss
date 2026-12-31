@@ -1,0 +1,71 @@
+{
+  "$comment": "Single source of truth for @elecon/sdk & @elecon/cli upgrade notices and usage migrations. Consumed by `elecon doctor` and `elecon verify`.",
+  "format": "elecon-sdk-migrations/1",
+  "sdkVersion": 1,
+  "schemaVersion": "1.0",
+  "entries": [
+    {
+      "id": "explicit-define-adapter",
+      "since": "1.0.0-alpha.1",
+      "severity": "warn",
+      "detector": "legacy-manifest-json",
+      "title": "使用显式 defineAdapter / defineVariants 替代手写 manifest.json",
+      "summary": "适配器项目应以 elecon.package.ts 默认导出 defineAdapter(...) 或 defineVariants(...)，由 @elecon/cli 编译分块并在构建期做 AST 权限核对。",
+      "fixHint": "运行 `npx elecon init` 参考现代骨架，将 manifest.json 声明迁入 elecon.package.ts 后删除手写 manifest.json。"
+    },
+    {
+      "id": "plan-a-web-fetch",
+      "since": "1.0.0-alpha.1",
+      "severity": "error",
+      "detector": "legacy-ctx-http",
+      "title": "统一使用 Web 标准 fetch（或 ctx.fetch）替代旧版 ctx.http",
+      "summary": "运行时已统一为全局 fetch === ctx.fetch，支持标准 Request/Response/Headers 与 { tunnel, timeoutMs }。",
+      "fixHint": "将 ctx.http(...) / elecon.http(...) 替换为 fetch(url, init) 或 elecon:net 的 createHttpClient()。"
+    },
+    {
+      "id": "quickjs-no-node-or-dom",
+      "since": "1.0.0-alpha.1",
+      "severity": "error",
+      "detector": "quickjs-disallowed-api",
+      "title": "学校包源码不得依赖 Node 内置模块或完整浏览器 DOM",
+      "summary": "客户端在隔离 QuickJS 中执行，仅提供受控 Web API 与内置虚拟模块 elecon:html / elecon:net / elecon:crypto。",
+      "fixHint": "移除 node:* / require / Buffer / process / document / window 依赖，改用 elecon:html、elecon:net、elecon:crypto 或 Uint8Array。"
+    },
+    {
+      "id": "tsconfig-isolate-types",
+      "since": "1.0.0-alpha.1",
+      "severity": "warn",
+      "detector": "tsconfig-unisolated-types",
+      "title": "tsconfig.json 应隔离 @types/node 与 DOM 类型",
+      "summary": "设置 compilerOptions.types: [] 与 lib: [\"ES2022\"] 可在编码期直接拦截宿主 QuickJS 不存在的 Node/DOM API。",
+      "fixHint": "在包内 tsconfig.json 的 compilerOptions 中配置 \"lib\": [\"ES2022\"] 与 \"types\": []。"
+    },
+    {
+      "id": "adapter-harness-testing",
+      "since": "1.0.0-alpha.4",
+      "severity": "info",
+      "detector": "raw-global-fetch-mock",
+      "title": "离线单测推荐使用 @elecon/sdk/testing 的 createAdapterHarness",
+      "summary": "createAdapterHarness 自动按 manifest.origins 核验网络白名单、检查 QuickJS 严格 JSON 序列化并对接 v1.0 输出 Schema，避免手工劫持 globalThis.fetch 漏检宿主约束。",
+      "fixHint": "改用 `createAdapterHarness(adapter, { validatorFor })` 与 `harness.invoke(...)` 编写离线能力测试。"
+    },
+    {
+      "id": "removed-browser-dom-helpers",
+      "since": "1.0.0-beta.1",
+      "severity": "error",
+      "detector": "removed-browser-dom-helpers",
+      "title": "已移除旧版 browser.text / exists / queryAll / waitFor 辅助方法",
+      "summary": "旧版分步 DOM 辅助方法已从宿主与 SDK 中移除，网页交互统一收口到声明式 browser.interact 与底层 browser.evaluate。",
+      "fixHint": "迁移至 `ctx.browser.interact({ origins, inject, until, extractStorage, onCheck })` 或 `ctx.browser.evaluate(...)`。"
+    },
+    {
+      "id": "removed-forum-session",
+      "since": "1.0.0-beta.1",
+      "severity": "error",
+      "detector": "removed-forum-session",
+      "title": "已移除未完成的 forum.session 能力",
+      "summary": "契约已移除 `forum.session` 能力与原生 ForumPage（活跃标准能力收敛为 40 项）。",
+      "fixHint": "移除 `forum.session` 声明，按业务形态改用 `messages.*`、`faculty.reviews` 或零出网 `template: \"package\"` 页面。"
+    }
+  ]
+}

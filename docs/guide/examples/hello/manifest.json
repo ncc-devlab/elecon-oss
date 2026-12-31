@@ -1,0 +1,31 @@
+{
+  "sdkVersion": 1,
+  "id": "wiki.hello",
+  "version": "1.0.0",
+  "schoolId": "wiki-example",
+  "name": "Wiki 离线示例",
+  "network": {
+    "origins": []
+  },
+  "capabilities": [
+    {
+      "id": "generic.section",
+      "credentials": []
+    }
+  ],
+  "cards": [
+    {
+      "type": "generic",
+      "defaultVariant": "regular"
+    }
+  ],
+  "home": [
+    {
+      "capability": "generic.section",
+      "params": {
+        "section": "welcome"
+      },
+      "preload": true
+    }
+  ]
+}

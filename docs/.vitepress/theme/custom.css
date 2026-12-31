@@ -1,0 +1,16 @@
+/* Elecon Docs · 静枢 Quiet Armature tokens */
+:root {
+  --vp-c-brand-1: #2456a6;
+  --vp-c-brand-2: #5082d6;
+  --vp-c-brand-3: #1a2d4f;
+  --vp-c-brand-soft: rgba(36, 86, 166, 0.08);
+  --vp-c-bg: #f7f7f5;
+}
+
+.dark {
+  --vp-c-brand-1: #7aa7f5;
+  --vp-c-brand-2: #5082d6;
+  --vp-c-brand-3: #dce6fa;
+  --vp-c-brand-soft: rgba(122, 167, 245, 0.12);
+  --vp-c-bg: #121316;
+}

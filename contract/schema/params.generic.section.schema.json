@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "elecon.params.generic.section",
+  "title": "generic.section 入参",
+  "type": "object",
+  "description": "通用长尾域入参；除标准 section 外允许学校脚本约定自定义只读参数。",
+  "properties": {
+    "section": {
+      "type": "string",
+      "description": "目标长尾域标识（由学校脚本约定，省略时返回默认块）"
+    }
+  }
+}

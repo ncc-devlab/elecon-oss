@@ -1,0 +1,31 @@
+# Elecon Docs
+
+> Elecon 脚本 SDK (`elecon-script/1`, `sdkVersion = 1`, `schemaVersion = "1.0"`)、能力契约与学校适配器开发文档。
+
+## Docs
+- [文档导航](https://docs.elecon.app/guide/)
+- [快速开始](https://docs.elecon.app/guide/quick-start)
+- [学校包开发指南](https://docs.elecon.app/guide/adapters-development)
+- [用户动线与触发矩阵](https://docs.elecon.app/guide/user-journey)
+- [SDK 与宿主接口](https://docs.elecon.app/guide/sdk-and-host)
+- [能力选项与设置项](https://docs.elecon.app/guide/capability-options)
+- [登录与凭据](https://docs.elecon.app/guide/accounts)
+- [账号与具名会话](https://docs.elecon.app/guide/account-sessions)
+- [数据与缓存](https://docs.elecon.app/guide/data)
+- [WebView、HTML 解析与包内本地页面](https://docs.elecon.app/guide/browser)
+- [卡片模板目录](https://docs.elecon.app/guide/cards)
+- [交互与前台输入](https://docs.elecon.app/guide/interactions)
+- [源码包签名与依赖](https://docs.elecon.app/guide/package-signing)
+- [调试、验证与交付](https://docs.elecon.app/guide/debugging)
+- [安全模型与权限边界](https://docs.elecon.app/guide/security)
+- [40 项能力契约参考](https://docs.elecon.app/reference/capabilities)
+- [宿主错误码参考](https://docs.elecon.app/reference/host-errors)
+- [@elecon/cli 命令速查](https://docs.elecon.app/reference/cli)
+
+## Full Context
+- [Full concatenated documentation](https://docs.elecon.app/llms-full.txt)
+
+## Ecosystem
+- [Official Adapters](https://github.com/ncc-devlab/elecon-adapters)
+- [Sandbox](https://sandbox.elecon.app)
+- [Website](https://elecon.app)

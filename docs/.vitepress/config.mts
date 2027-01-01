@@ -8,16 +8,36 @@ export default defineConfig({
   cleanUrls: true,
   lastUpdated: false,
   ignoreDeadLinks: false,
-  head: [["meta", { name: "theme-color", content: "#2456a6" }]],
+  head: [
+    ["meta", { name: "theme-color", content: "#2156bc" }],
+    ["link", { rel: "icon", href: (process.env.VITEPRESS_BASE || "/") + "favicon.svg" }],
+  ],
+  transformPageData(page) {
+    if (page.relativePath === "index.md" && process.env.ELECON_PLAY_URL) {
+      page.frontmatter.hero.actions.push({
+        theme: "alt", text: "在线运行", link: process.env.ELECON_PLAY_URL,
+      });
+    }
+  },
   themeConfig: {
-    search: { provider: "local" },
+    logo: "/favicon.svg",
+    search: { provider: "local", options: { translations: {
+      button: { buttonText: "搜索文档", buttonAriaLabel: "搜索文档" },
+      modal: { noResultsText: "没有找到相关内容", resetButtonTitle: "清空搜索" },
+    } } },
+    outline: { label: "本页目录" },
+    docFooter: { prev: "上一篇", next: "下一篇" },
+    sidebarMenuLabel: "文档导航",
+    returnToTopLabel: "返回顶部",
     nav: [
       { text: "指南", link: "/guide/" },
       { text: "能力参考", link: "/reference/capabilities" },
       { text: "CLI 速查", link: "/reference/cli" },
-      { text: "沙箱靶场", link: "https://sandbox.elecon.app" },
-      { text: "适配器仓", link: "https://github.com/ncc-devlab/elecon-adapters" },
-      { text: "官网", link: "https://elecon.app" },
+      { text: "更多", items: [
+        { text: "模拟校园", link: "https://sandbox.elecon.app" },
+        { text: "适配器仓", link: "https://github.com/ncc-devlab/elecon-adapters" },
+        { text: "官网", link: "https://elecon.app" },
+      ] },
     ],
     sidebar: [
       {

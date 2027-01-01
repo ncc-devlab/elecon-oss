@@ -1,28 +1,38 @@
 ---
 layout: home
-
+title: 插件开发手册
 hero:
-  name: Elecon Docs
-  text: 面向校园服务的开放脚本契约与开发文档
-  tagline: elecon-script/1 · sdkVersion = 1 · schemaVersion = "1.0"
+  name: 插件开发手册
+  tagline: 从一张校园通知卡片开始，了解如何编写、调试和发布电枢的学校插件。
+  image:
+    src: /library.webp
+    alt: 大学校园图书馆窗前的书桌、电脑和参考书
   actions:
     - theme: brand
       text: 快速开始
       link: /guide/quick-start
     - theme: alt
-      text: 40 项能力参考
-      link: /reference/capabilities
-    - theme: alt
-      text: 官方适配器仓
-      link: https://github.com/ncc-devlab/elecon-adapters
-
+      text: 浏览指南
+      link: /guide/
 features:
-  - title: 声明式安全与隐私双域
-    details: 最小权限声明、精确出网白名单、Ed25519 签名验证与本地 HAR 脱敏工具，让学校协议适配透明可控。
-  - title: 免真机沙箱靶场与预览
-    details: 联动 sandbox.elecon.app 与 npx elecon preview --live，在浏览器中即时验证 HTML 解析、CAS 双会话与写操作幂等性。
-  - title: AI 原生契约与 llms.txt
-    details: 全部能力 Schema 与错误码单一事实源导出，内置 /llms.txt 与 /llms-full.txt 供开发助手直接检索。
-  - title: 纯 JS 跨端运行边界
-    details: 基于 QuickJS 与内置 elecon:html / elecon:net / elecon:crypto，一套适配器源码稳定运行于 Android、iOS 与桌面端。
+  - title: 开发学校插件
+    details: 用 TypeScript 描述学校和学生身份，接入教务系统，配置首页卡片。
+    link: /guide/adapters-development
+    linkText: 学校包开发指南
+  - title: 查阅能力契约
+    details: 按功能查找输入参数、返回数据和字段示例，核对客户端支持的格式。
+    link: /reference/capabilities
+    linkText: 40 项能力参考
+  - title: 调试与交付
+    details: 在浏览器中预览卡片，用合成数据测试异常情况，检查插件并签名打包。
+    link: /guide/debugging
+    linkText: 调试指南
 ---
+
+<div class="desk-links">
+
+[SDK 与宿主接口](/guide/sdk-and-host) · [CLI 速查](/reference/cli) · [错误码](/reference/host-errors) · [模拟校园](https://sandbox.elecon.app/) · [示例源码](https://github.com/ncc-devlab/elecon-adapters/tree/main/examples) · [AI 索引](https://docs.elecon.app/llms.txt)
+
+`elecon-script/1`　`sdkVersion = 1`　`schemaVersion = 1.0`
+
+</div>

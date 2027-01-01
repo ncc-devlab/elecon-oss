@@ -1,16 +1,125 @@
-/* Elecon Docs · 静枢 Quiet Armature tokens */
 :root {
-  --vp-c-brand-1: #2456a6;
-  --vp-c-brand-2: #5082d6;
-  --vp-c-brand-3: #1a2d4f;
-  --vp-c-brand-soft: rgba(36, 86, 166, 0.08);
-  --vp-c-bg: #f7f7f5;
+  --vp-c-brand-1: #2156bc;
+  --vp-c-brand-2: #174391;
+  --vp-c-brand-3: #2156bc;
+  --vp-c-brand-soft: #2156bc12;
+  --vp-c-bg: #fafcff;
+  --vp-c-bg-alt: #f2f6fd;
+  --vp-c-bg-soft: #edf3fc;
+  --vp-c-text-1: #132744;
+  --vp-c-text-2: #50617b;
+  --vp-c-divider: #dce4ef;
+  --vp-sidebar-bg-color: var(--vp-c-bg);
+  --vp-button-brand-hover-bg: #174391;
+  --vp-font-family-base:
+    Inter, -apple-system, "PingFang SC", "Noto Sans CJK SC", "Microsoft Yahei", sans-serif;
+  --vp-font-family-mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
 }
-
 .dark {
-  --vp-c-brand-1: #7aa7f5;
-  --vp-c-brand-2: #5082d6;
-  --vp-c-brand-3: #dce6fa;
-  --vp-c-brand-soft: rgba(122, 167, 245, 0.12);
-  --vp-c-bg: #121316;
+  --vp-c-brand-1: #98bfff;
+  --vp-c-brand-2: #9ac2fc;
+  --vp-c-brand-3: #2456a6;
+  --vp-c-brand-soft: #568ae62b;
+  --vp-c-bg: #121820;
+  --vp-c-bg-alt: #181f2a;
+  --vp-c-bg-soft: #202a38;
+  --vp-c-text-1: #eaf1fc;
+  --vp-c-text-2: #acbcd3;
+  --vp-c-divider: #334052;
+}
+.VPHome .VPHero .name {
+  color: var(--vp-c-text-1);
+  font-family: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", serif;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.VPHome .VPHero .tagline {
+  font-size: 18px;
+  line-height: 1.85;
+  max-width: 23em;
+  margin-inline: auto;
+  padding-top: 22px;
+}
+.VPHome .VPHero .image-src {
+  max-width: 98%;
+  max-height: 100%;
+  mix-blend-mode: multiply;
+}
+.dark .VPHome .image-src {
+  filter: invert(1) hue-rotate(180deg);
+  mix-blend-mode: screen;
+}
+.VPHome .actions .VPButton.medium {
+  border-radius: 9px;
+  padding-inline: 23px;
+}
+.VPHome .VPFeature {
+  border: 0;
+  border-top: 1px solid var(--vp-c-divider);
+  border-radius: 0;
+  background: transparent;
+}
+.VPHome .VPFeature:hover {
+  border-color: var(--vp-c-brand-1);
+  background: var(--vp-c-brand-soft);
+}
+.VPHome .VPFeature .box {
+  padding: 24px 16px 22px 8px;
+}
+.VPHome .VPFeature .title {
+  font-size: 19px;
+}
+.VPHome .VPFeature .details {
+  line-height: 1.85;
+  font-size: 15px;
+}
+.VPHome .desk-links {
+  text-align: center;
+  margin: 32px auto 0;
+  color: var(--vp-c-text-2);
+}
+.VPHome .desk-links a {
+  text-decoration: none;
+  display: inline-block;
+  padding: 3px 6px;
+  font-size: 14px;
+}
+.VPHome .desk-links a:hover {
+  text-decoration: underline;
+}
+.VPHome .desk-links code {
+  font-size: 12px;
+  color: inherit;
+  background: transparent;
+  white-space: nowrap;
+}
+.vp-doc p,
+.vp-doc li {
+  line-height: 1.9;
+}
+@media (min-width: 960px) {
+  .VPHome .VPHero .image-container {
+    transform: none;
+    height: 316px;
+  }
+  .VPHome .VPHero .tagline {
+    margin: 0;
+  }
+  .VPHome .VPHero .main {
+    align-self: center;
+  }
+}
+@media (max-width: 959px) {
+  .VPHome .VPHero .image-container {
+    height: 210px;
+    width: min(100%, 400px);
+    transform: none;
+  }
+  .VPHome .VPHero .image {
+    width: 100%;
+    margin: 0 auto 25px;
+  }
+  .VPHome .VPHero .tagline {
+    font-size: 16px;
+  }
 }

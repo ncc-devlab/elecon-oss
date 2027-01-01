@@ -52,7 +52,7 @@ const savedRoom = await prefs.get("room");
 const directory = elecon.cache.open("directory-index");
 const buildings = await directory.getOrLoad(
   "buildings",
-  async => {
+  async () => {
     const response = await fetch("https://campus.example.edu/api/buildings");
     if (!response.ok) throw elecon.errors.unavailable();
     return await response.json();
@@ -115,7 +115,7 @@ await elecon.query.cache.configure({ ttlSeconds: 60 });
 用户在设置中主动开启只读数据准备后，宿主按两类独立规划能力执行有界预取（绝不自动提交密码、触发网页交互或发起写操作）：
 
 - **学期与周分片预取（`query.prefetch`，`1.0`）**：面向已声明可缓存的 `schedule.week`、`grades.list`、`exam.list`。宿主传入 `{ target, seed, maxQueries, cursor? }`，脚本返回稳定 `planId`、最多 `24` 项分片 `{ id, params, identity }` 及可选续片游标 `nextCursor`（详见 [params.query.prefetch.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.query.prefetch.schema.json) 与 [query.prefetch.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/query.prefetch.schema.json)）。前台与 Android 系统后台任务共享每 24 小时 `20` 次能力调用 / `80` 次 HTTP 请求预算；Android 后台任务另要求用户显式开启后台开关、已具备有效具名会话及 `H / S` 持久存储。
-- **空教室多日预取（`classroom.prefetch`，`1.0`）**：面向已声明可缓存的 `classroom.available`，根据最近一次明确查询种子规划未来 1–3 日的完整查询参数（详见 [卡片模板目录](cards.md#可选空教室多日预取计划classroomprefetch) 与 [classroom.prefetch.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/classroom.prefetch.schema.json)）。
+- **空教室多日预取（`classroom.prefetch`，`1.0`）**：面向已声明可缓存的 `classroom.available`，根据最近一次明确查询种子规划未来 1–3 日的完整查询参数（详见 [卡片模板目录](cards.md#可选空教室多日预取计划-classroom-prefetch) 与 [classroom.prefetch.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/classroom.prefetch.schema.json)）。
 
 ## 6. 导出已缓存标准数据（Android）
 

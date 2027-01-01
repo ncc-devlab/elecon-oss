@@ -3,7 +3,7 @@ layout: home
 title: 插件开发手册
 hero:
   name: 插件开发手册
-  tagline: 从一张校园通知卡片开始，了解如何编写、调试和发布电枢的学校插件。
+  tagline: 从一张校园通知卡片开始，用合成数据编写和验证你的第一个学校插件。
   image:
     src: /library.webp
     alt: 大学校园图书馆窗前的书桌、电脑和参考书
@@ -31,7 +31,7 @@ features:
 
 <div class="desk-links">
 
-[SDK 与宿主接口](/guide/sdk-and-host) · [CLI 速查](/reference/cli) · [错误码](/reference/host-errors) · [模拟校园](https://sandbox.elecon.app/) · [示例源码](https://github.com/ncc-devlab/elecon-adapters/tree/main/examples) · [AI 索引](https://docs.elecon.app/llms.txt)
+[AI 协作指南与 Skill](/guide/agent-workflow) · [SDK 与宿主接口](/guide/sdk-and-host) · [CLI 速查](/reference/cli) · [错误码](/reference/host-errors) · [模拟校园](https://sandbox.elecon.app/) · [示例源码](https://github.com/ncc-devlab/elecon-adapters/tree/main/examples) · [AI 索引](https://docs.elecon.app/llms.txt)
 
 `elecon-script/1`　`sdkVersion = 1`　`schemaVersion = 1.0`
 

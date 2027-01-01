@@ -16,45 +16,21 @@
 | 包内本地页面（`template: "package"`）无法请求外部接口 | `PackagePage` 强制 100% 零外部网络出网，所有远端只读查询必须经 `window.eleconPage.query(...)` 委托同包后台能力完成 |
 | 控制或提交超时 | 必须保留 `unknown` 状态提示用户核实，严禁在 catch 分支或重登后自动重发写请求 |
 
-## 2. 离线验证入门示例
+## 2. 复现和定位问题
 
-先运行 [快速开始的打包命令](quick-start.md#4-打包导入与查看)，再用仓库已安装的 Ajv 离线校验 `hello` 示例的输出契约（无需联网）：
-
-```bash
-node --input-type=module <<'JS'
-import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import Ajv2020 from 'ajv/dist/2020.js';
-import addFormats from 'ajv-formats';
-
-const source = readFileSync('docs/wiki/examples/hello/index.js', 'utf8');
-const module = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
-const result = await module.capabilities['generic.section']({}, { section: 'welcome' });
-const schema = JSON.parse(readFileSync('contract/schema/generic.section.schema.json', 'utf8'));
-const ajv = new Ajv2020({ strict: false });
-addFormats(ajv);
-const validate = ajv.compile(schema);
-assert.equal(validate(result), true, JSON.stringify(validate.errors));
-assert.equal(result.sectionId, 'welcome');
-console.log('Wiki offline example: PASS');
-JS
-```
-
-注意：Node 离线单测可直接引入 `@elecon/sdk/testing`（提供与真机对齐的 `createAdapterHarness`、`createMockContext`、`withMockElecon` 与 `assertSerializableOutput`，支持 `allowedOrigins` 域名白名单拦截、`fetch` `clone()`/`bodyUsed`/`tunnel`/`timeoutMs`、`assets.stat` `{ size, sha256 }`、`assets.readText`/`readJSON` 与 `allowedCredentials` 锁校验），配合 `@elecon/cli` 的 `loadAdapter` / `validatorFor` 与单命令 `npx elecon verify <dir> --json`、`npx elecon run <dir> <capability> --fixture <routes.json>` 完成本地全门禁与沙箱联调；宿主真实行为仍须在客户端 QuickJS 与目标平台 WebView 中核实。
-
-### 2.1 免真机即时预览工作台（`elecon preview`）
-
-开发期无需安装 Flutter 或打包真机安装包，可直接在本机启动浏览器预览台（仅监听 `127.0.0.1`，内存凭据关闭即销毁，严格执行 `manifest.network.origins` 白名单与 v1.0 JSON Schema 实时校验）：
+完成[快速开始](quick-start.md)后，在包含 `my-school` 的项目目录执行。
 
 ```bash
-# 直连模式（例如配合 sandbox.elecon.app 靶场或学校实网联调，监听源码热重载）
-npx elecon preview ./my-school --live
-
-# 离线夹具回放模式（配合 `elecon har sanitize` 生成的 routes.json）
-npx elecon preview ./my-school --fixture ./my-school/tests/fixtures/routes.json
+npx elecon schema notice.list --example --json
+npx elecon test ./my-school
+npx elecon verify ./my-school --json
 ```
 
-工作台提供三栏视图：左侧为能力列表 / JSON 参数 / 账号登录与持久设置；中间为移动端卡片预览、安装审查弹窗预览（`ScriptInstallReviewDialog` 域名与权限映射）与零出网 `PackagePage` 沙箱 `iframe`；右侧实时显示 v1.0 Schema 校验结果、出网域名白名单追踪与 `ctx.log` 日志。
+1. 先对照参数和输出结构。比如空列表应返回 `{ items: [] }`，不能省略 `items`。
+2. 在 `my-school/tests/adapter.test.mjs` 的 `routes` 中模拟响应。先跑通 200 和 503 两个基准用例，再补一条能触发问题的合成响应。
+3. 检查失败阶段和退出码。若测试被跳过，请记录缺少的验证，不能将静态检查通过当作插件已在客户端运行。
+
+想直接看卡片时，打开[离线插件工作台](https://elecon.app/play/)。本地调试已有离线路由的项目，可使用 `npx elecon preview ./my-school --fixture ./routes.json`，把路径换成自己的合成夹具。只有获得明确授权后才可使用 `--live` 访问声明的来源。
 
 ## 3. 错误分类与脱敏日志
 
@@ -95,71 +71,8 @@ host/1 event=script.http trace=<id> capability=grades.list method=GET elapsedMs=
 
 固定字段包括 `event`、`trace`、`capability`、`method`、`elapsedMs`、`waitMs`、`url`、`result`、`slotChange`、`runningSlots`/`waitingSlots`/`slotLimit`；其余字段按名称排序。URL 仅保留经 `formatUrlForLog` 脱敏后的无参地址，不得携带 header/body、Cookie、Token 或异常原文。槽位变更使用 `event=slot.change` 记录等待、获取、释放、取消与过期。
 
-## 4. Android / 桌面端 Debug CLI（`scripts/elecon-debug.py`）
+## 4. 交付前检查
 
-Debug 构建的应用（包名 `com.ncclab.elecon`）在前台且已解锁目标 Profile 时，自动启用私有文件调试收件箱（；Profile / Release 构建完全不包含该入口）。
-
-先以 Debug 模式启动客户端并停留在前台：
-
-```bash
-cd client
-bash tool/with_build_time.sh fvm flutter run --debug
-```
-
-### 包热替换与日志追踪
-
-在仓库根目录直接调用零外部依赖的 Python 3 CLI（多设备可前置 `--serial SERIAL`，桌面端可前置 `--local /path/to/application-support/debug-tools`）：
-
-```bash
-# 查看当前前台 Profile 与已安装脚本包列表
-python3 scripts/elecon-debug.py status
-
-# 同版本快速迭代：在适配器仓重新打包签发 .eleconpkg 后直接替换安装（仍强制验签与核对已绑定公钥）
-npx elecon build --project school-scripts/xidian --out-dir /tmp/elecon-packages
-python3 scripts/elecon-debug.py put /tmp/elecon-packages/school-xidian-undergraduate.eleconpkg
-
-# 监听专用输出目录内的 *.eleconpkg 增删改自动同步，或卸载指定包
-python3 scripts/elecon-debug.py sync /tmp/elecon-packages --watch
-python3 scripts/elecon-debug.py remove enhancement-xidian-undergraduate-chaoxing
-
-# 实时跟随调用与 HTTP 各阶段耗时（queue / dns / connect / headers / body）或按 trace 导出
-python3 scripts/elecon-debug.py logs --follow --category runtime --tail 50
-python3 scripts/elecon-debug.py traces --limit 5
-python3 scripts/elecon-debug.py logs --trace TRACE_ID --output /tmp/elecon-call.jsonl
-```
-
-### 真机语义树 UI 自动化操作
-
-无需坐标点击或额外输入法，直接通过 Flutter Semantics 树导航、填表与触发动作（快照绝不导出输入框当前文本值）：
-
-```bash
-python3 scripts/elecon-debug.py pages
-python3 scripts/elecon-debug.py open feature/faculty
-python3 scripts/elecon-debug.py ui
-python3 scripts/elecon-debug.py input --label '教师姓名或关键词' --text '王'
-python3 scripts/elecon-debug.py act tap --label '查询'
-python3 scripts/elecon-debug.py --timeout 30 wait --label '查询' --action tap
-python3 scripts/elecon-debug.py back
-```
-
-西电包的离线夹具回归与登录后真机页面巡检命令见 `elecon-adapters` 仓的 `school-scripts/xidian/README.md`。
-
-### 底层私有收件箱文件协议
-
-宿主每约 1 秒扫描一次 `files/debug-tools/inbox/`（单轮最多处理 8 条 32 位小写十六进制 `<requestId>.json` 请求；先写 `.tmp` 再原子重命名）：
-
-| 操作 `operation` | 请求附加字段与暂存文件 | 说明 |
-|---|---|---|
-| `upsert` | 先将签名包原子写为 `inbox/<requestId>.eleconpkg`，再在 `<requestId>.json` 中携带 `"digest": "<package.json 的 64 位 hex SHA-256>"` | 宿主流式验签并核对 `digest`、已绑定公钥、学校与前置依赖后完成同版本替换 |
-| `remove` | `"packageId": "<已安装包 ID>"` | 取消在途运行并移除该包安装记录 |
-| `pages` / `open` / `back` / `ui` / `input` / `act` | `page`、`target`、`text`、`action` 等语义树参数 | 要求 `status.uiProtocol == 1`；结果写入 `results/<requestId>.json`（最多保留 64 份） |
-
-## 5. 交付前检查清单
-
-| 改动类型 | 推荐命令 |
-|---|---|
-| 仅文档 / 注释 | 检查相对链接与示例语法 |
-| 学校适配器实现 | `npx elecon doctor <dir>` · `npx elecon verify <dir> --json` · `npm run check` |
-| 在线契约预览 | `npx elecon preview <dir> --live`（配合 `https://sandbox.elecon.app` 靶场） |
-
-提交代码时保持单一目的原子提交，新增依赖须确认许可证兼容，且严禁提交任何真实学生隐私、凭据、未脱敏抓包或私钥。
+- 提供可复现的合成样例和验证结果，注明哪些客户端行为仍待实测。
+- 说明权限、网络来源和持久化变化。官方适配器仓库另执行 `npm run check`。
+- 参阅[AI 协作指南](agent-workflow.md)和[签名与升级](package-signing.md)。

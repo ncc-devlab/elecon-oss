@@ -9,9 +9,9 @@
 每次脚本调用均在独立新建的 QuickJS 引擎实例中加载入口模块：
 - **宿主上下文**：全局 `elecon` 与能力处理器首参 `ctx` 指向同一调用上下文（`elecon.credentials`、`elecon.accounts`、`elecon.storage`、`elecon.cache`、`elecon.query`、`elecon.ui`、`elecon.browser`、`elecon.websocket`、`elecon.signing`、`elecon.tlsNotary`、`elecon.assets`、`elecon.budget`、`elecon.i18n`、`elecon.errors`，且 `ctx.fetch === globalThis.fetch`）；具体端口是否可用由包 manifest 声明与当前前后台入口共同决定。纯 JS 隧道数据面通过 `defineTunnel({ id, endpoints, connect })` 导出，运行在独立的 24 MiB Worker 上下文中，接收 `ctx.state`（`get`/`set`/`getJSON`/`setJSON`）、`ctx.errors`、`fetch`（统一 Web Fetch 语义，直连）、`socket.openTls`、`now` 与脱敏 `log`。
 - **宿主内置虚拟标准库（`elecon:*`）**：随客户端随包提供、不计入学校脚本包体积，通过标准 ES `import` 按需加载：
-  - `elecon:html`：纯内存 HTML / CSS 选择器与结构化提取库（推荐高层 `loadHtml`、`htmlToText`、链式 `one`/`all`/`has`/`find`/`findAll`/`children`/`next`/`prev`/`closest`、`form()`/`forms()`、`table()`、`readableText()`，同时兼容低层 `parseDocument`、`selectAll`、`domutils` 等），无需拉起 WebView（详见 [WebView 与 HTML 解析](browser.md#1-后台静态-html-解析eleconhtml)）。
+  - `elecon:html`：纯内存 HTML / CSS 选择器与结构化提取库（推荐高层 `loadHtml`、`htmlToText`、链式 `one`/`all`/`has`/`find`/`findAll`/`children`/`next`/`prev`/`closest`、`form()`/`forms()`、`table()`、`readableText()`，同时兼容低层 `parseDocument`、`selectAll`、`domutils` 等），无需拉起 WebView（详见 [WebView 与 HTML 解析](browser.md#_1-后台静态-html-解析-elecon-html)）。
   - `elecon:net`：RFC 语义 Cookie Jar、URL 规范化、表单编码与带重定向/跨域头裁剪的 HTTP 客户端（`createCookieJar`、`createHttpClient(options?)`（默认直接走全局 `fetch`，完整透传 `{ tunnel, timeoutMs, signal }`）、`parseUrl`、`resolveUrl`、`encodeForm` 等）。
-  - `elecon:crypto`：基于业界审计的 `@noble/hashes` + `@noble/ciphers`（MIT，零依赖）构建的标准摘要、MAC、KDF、AES 加解密、CSPRNG `randomBytes(length)` 与 Base64/Hex 编解码原语（详见下方 [内置 `elecon:crypto` 标准加密库](#内置-eleconcrypto-标准加密库)）。
+  - `elecon:crypto`：基于业界审计的 `@noble/hashes` + `@noble/ciphers`（MIT，零依赖）构建的标准摘要、MAC、KDF、AES 加解密、CSPRNG `randomBytes(length)` 与 Base64/Hex 编解码原语（详见下方 [内置 `elecon:crypto` 标准加密库](#内置-elecon-crypto-标准加密库)）。
 - **禁止顶层副作用**：模块顶层仅用于定义函数与不可变常量，禁止在模块顶层发起登录、存储修改或外部写请求。
 
 ```ts
@@ -26,7 +26,7 @@ export default defineAdapter({
   name: "示例大学",
   origins: [CAMPUS],
   capabilities: {
-    "notice.list": async => {
+    "notice.list": async () => {
       const url = new URL("/api/notices", CAMPUS);
       url.searchParams.set("page", "1");
       const response = await fetch(url, {
@@ -103,7 +103,7 @@ const bodyHash = sha256Hex(requestBody);
 全局 `Request` 与 `Response` 具有标准 `bodyUsed` 消费状态；`fetch(request)` 会消费传入 `Request` 的正文，需在本地检查请求载荷或重复解析响应时应在读取前调用 `clone()`：
 
 ```js
-async function inspectResponse{
+async function inspectResponse() {
   const response = Response.json({ items: [] });
   const copy = response.clone();
   const data = await response.json();
@@ -198,4 +198,4 @@ async function fetchWithCancel(signal) {
   throw elecon.errors.business("evaluation_pending");
   ```
 
-任何未经 `elecon.errors.*` 包装的意外 JS 异常（如 `TypeError`）会被宿主自动拦截并隔离为 `adapter_failed`，原始消息与堆栈仅在脱敏后写入本地调试日志，不会直接暴露给终端用户。完整调试排查见 [调试与交付](debugging.md#3-错误分类与脱敏日志)。
+任何未经 `elecon.errors.*` 包装的意外 JS 异常（如 `TypeError`）会被宿主自动拦截并隔离为 `adapter_failed`，原始消息与堆栈仅在脱敏后写入本地调试日志，不会直接暴露给终端用户。完整调试排查见 [调试与交付](debugging.md#_3-错误分类与脱敏日志)。

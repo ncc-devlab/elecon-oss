@@ -39,7 +39,7 @@ export default defineAdapter({
   name: "示例大学",
   origins: [CAMPUS],
   capabilities: {
-    "notice.list": async => {
+    "notice.list": async () => {
       const response = await fetch(`${CAMPUS}/notices`);
       if (response.status >= 500) throw errors.unavailable();
       if (!response.ok) throw errors.business("notice_http_failed", "通知列表请求失败");
@@ -49,8 +49,8 @@ export default defineAdapter({
       if (!list) throw errors.invalidResponse();
       const items = list.all("li a[data-notice-id]").map((a) => ({
         id: a.attr("data-notice-id") ?? "",
-        title: a.attr("title")?.trim|| a.readableText({ skip: ".time" }),
-        url: a.href?? undefined, // 对象属性值为 undefined 时由宿主按 JSON.stringify 语义自动省略
+        title: a.attr("title")?.trim() || a.readableText({ skip: ".time" }),
+        url: a.href() ?? undefined, // 对象属性值为 undefined 时由宿主按 JSON.stringify 语义自动省略
         source: "示例教务处",
         category: "academic" as const,
       }));
@@ -65,7 +65,7 @@ export default defineAdapter({
 // 登录隐藏字段与数据表一步提取示例：
 // const form = loadHtml(loginHtml, { baseUrl }).form("form#pwdFromId");
 // const salt = form?.hidden.pwdEncryptSalt;
-// const rows = loadHtml(gradeHtml).one("table.grades")?.table()?.records?? [];
+// const rows = loadHtml(gradeHtml).one("table.grades")?.table()?.records() ?? [];
 // const summary = htmlToText(snippet, { readable: true, maxLength: 500 });
 ```
 
@@ -89,7 +89,7 @@ const result = await elecon.browser.interact({
   origins: ["https://campus.example.edu"],
   args: ["elecon"],
   inject: "(clientName) => { document.documentElement.dataset.clientName = String(clientName); }",
-  until: `=> {
+  until: `() => {
     const el = document.querySelector("[data-verification-receipt]");
     return el ? { done: true, value: el.dataset.verificationReceipt } : null;
   }`,

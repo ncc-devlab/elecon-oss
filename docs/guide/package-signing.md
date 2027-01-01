@@ -72,61 +72,30 @@ const labels = await elecon.assets.readJSON(name); // 便捷读取并解析 JSON
 
 完整示例见 [包内离线资产模板](https://github.com/ncc-devlab/elecon-oss/blob/main/templates/offline-assets/README.md)、[资产类型示例](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/examples/assets.ts) 与 客户端 QuickJS 运行时验证。
 
-## 生成密钥与签发命令
+## 检查已下载的包
 
-推荐将发布私钥统一存放在仓库之外（例如 `~/keys/elecon/`，目录权限 `0700`、私钥权限 `0600`），避免任何私钥文件进入项目目录。在仓库根目录可直接调用通用签名脚本 `scripts/sign-package.mjs`（默认 fail-closed，指定密钥不存在时拒绝静默生成随机密钥）：
-
-```bash
-# 1. 预生成密钥对与公开公钥 JSON（写入外部目录，0600 权限）
-npx elecon sign keygen \
-  --key ~/keys/elecon/demo.pem \
-  --out ~/keys/elecon/demo.public.json
-
-# 2. 按目录构建并签名现代 defineAdapter 项目
-npx elecon sign build \
-  --project ./school-scripts/my-school \
-  --out-dir /tmp/my-school-dist \
-  --key ~/keys/elecon/demo.pem
-
-# 3. 签发单文件 manifest + source
-npx elecon sign sign \
-  --manifest docs/wiki/examples/hello/manifest.json \
-  --source docs/wiki/examples/hello/index.js \
-  --key ~/keys/elecon/demo.pem \
-  --out /tmp/demo-1.0.0.eleconpkg
-
-# 4. 查看私钥 PEM 或 OpenSSH ssh-ed25519 .pub 对应的标准公钥、指纹与 keyId
-npx elecon sign pubkey ~/keys/elecon/demo.pem
-npx elecon sign pubkey ~/.ssh/id_ed25519.pub
-
-# 5. 核验包签名、公钥指纹、内容 digest 与文件清单
-npx elecon sign inspect /tmp/demo-1.0.0.eleconpkg
-```
-
-- 也可通过环境变量 `ELECON_SCRIPT_KEY=<pem>` 指定密钥路径；底层 `npx elecon sign sign|prepare|assemble|keygen|inspect` 同样支持 `--root`、`--entry` 与 `--assets`。
-- 日常开发也可使用 `npx elecon build --manifest ... --source ... --out ...`（优先使用 `ELECON_SCRIPT_KEY`，未指定时才在本地临时目录生成 `.elecon/keys/publisher.pem`）。
-- **请妥善备份发布私钥**：`.elecon/keys/` 已列入 `.gitignore`，正式仓库严禁留存任何私钥文件。客户端在安装某 `packageId` 期间持久绑定其发布者公钥，原地升级不允许更换公钥或回滚版本（用户显式卸载后会释放该绑定，重新安装须再次审查批准）。源码包 Ed25519 签名与运行时业务接口 `elecon.signing`（P-256）完全独立。
-
-### 可选：外部或硬件签名器离线签发
+在[已安装 CLI 的项目](quick-start.md)中，将下载的插件保存为 `demo.eleconpkg`，执行以下命令。
 
 ```bash
-# 导出规范化载荷 P 与 71 字节待签消息 message.bin
-npx elecon sign prepare \
-  --manifest docs/wiki/examples/hello/manifest.json \
-  --source docs/wiki/examples/hello/index.js \
-  --public-key /tmp/demo.public-key.json \
-  --out /tmp/demo.payload.json \
-  --message /tmp/demo.message.bin
-
-# 由外部签名器对 demo.message.bin 原始 71 字节执行标准 Ed25519（PureEdDSA，勿二次哈希或使用 Ed25519ph），
-# 生成 64 字节裸签名 demo.signature.bin 后组装自验：
-npx elecon sign assemble \
-  --payload /tmp/demo.payload.json \
-  --signature /tmp/demo.signature.bin \
-  --root docs/wiki/examples/hello \
-  --source docs/wiki/examples/hello/index.js \
-  --out /tmp/demo-1.0.0.eleconpkg
+npx elecon inspect --package ./demo.eleconpkg
 ```
+
+将包 ID、版本、公钥指纹与发布者通过可信渠道提供的信息逐项比对。签名验证通过后，仍需审查功能、访问范围和来源。
+
+## 为自己的示例签发测试包
+
+以下操作由开发者本人完成。只做离线验证或参与官方适配器开发时，跳过本节。不要把私钥、部署令牌或真实凭据交给 AI 助手。
+
+在快速开始创建的目录中，先确保 `../demo-keys` 是新建的私人目录，位于仓库之外。仅首次创建测试密钥时执行前两行。不要覆盖原有密钥。
+
+```bash
+mkdir -m 700 ../demo-keys
+npx elecon keygen --key ../demo-keys/demo.pem --out ../demo-keys/demo.public.json
+npx elecon build --project ./my-school --out-dir ./dist --key ../demo-keys/demo.pem
+npx elecon inspect --package ./dist/school-demo.eleconpkg
+```
+
+`demo.pem` 只保存在本地，`demo.public.json` 可用于核对公钥。测试密钥不能用于官方发布。维护者应单独备份发布密钥，私钥文件权限设为仅本人可读写。
 
 ## 版本升级与安装规则
 
@@ -180,10 +149,5 @@ npx elecon sign assemble \
   - 日常主公钥指纹：`902753c394593ed65ee8bbea7d25e0cb603713e72b979b9b3dfce38ff08d7162`（`keyId: 902753c394593ed6`）；
   - 外置硬件恢复公钥指纹：`c6a7683b62998e714c30f829c433e7f2203788f5a4733c6512b04371005c350f`（`keyId: c6a7683b62998e71`）；
 - **第三方 / 社区扩展包**：由各自作者使用独立私钥（严禁复用官方基础包密钥）通过通用签名脚本或 `@elecon/cli`（`npx elecon build --key <pem>`）构建签发，并通过 `dependencies` 锁定对应学段官方基础包的发布者公钥与兼容版本区间 `[1.0.0, 2.0.0)`，脱离官方目录自行流转并由用户在客户端本地导入审查。
-
-```bash
-# 在官方适配器仓使用通用签名脚本构建西电官方基础包（可指定任意外部密钥路径）
-npm run sign -- --target xidian --key <path/to/publisher.pem>
-```
 
 在 CI 无私钥环境中，构建器自动校验已提交 `.eleconpkg` 签名与重建载荷一致。用户按「先安装对应学段基础包 → 再按需导入第三方/社区扩展包」的顺序导入即可。

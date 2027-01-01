@@ -21,7 +21,7 @@ export default defineConfig({
   },
   themeConfig: {
     logo: "/favicon.svg",
-    search: { provider: "local", options: { translations: {
+    search: { provider: "local", options: { disableQueryPersistence: true, translations: {
       button: { buttonText: "搜索文档", buttonAriaLabel: "搜索文档" },
       modal: { noResultsText: "没有找到相关内容", resetButtonTitle: "清空搜索" },
     } } },
@@ -31,6 +31,7 @@ export default defineConfig({
     returnToTopLabel: "返回顶部",
     nav: [
       { text: "指南", link: "/guide/" },
+      { text: "AI 协作", link: "/guide/agent-workflow" },
       { text: "能力参考", link: "/reference/capabilities" },
       { text: "CLI 速查", link: "/reference/cli" },
       { text: "更多", items: [
@@ -46,6 +47,7 @@ export default defineConfig({
         items: [
           { text: "文档导航", link: "/guide/" },
           { text: "快速开始", link: "/guide/quick-start" },
+          { text: "AI 协作指南", link: "/guide/agent-workflow" },
           { text: "学校包开发指南", link: "/guide/adapters-development" },
           { text: "用户动线与触发矩阵", link: "/guide/user-journey" },
         ],

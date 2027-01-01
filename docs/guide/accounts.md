@@ -8,7 +8,7 @@
 |---|---|
 | 账号密码登录（支持用户勾选保存密码与网页回退） | `accounts[].authentication` + `elecon.accounts.password` / `completePassword` |
 | 官方登录页含图形验证码、滑块或 MFA | `"browser": true` + `elecon.browser.interact` 打开可见官方网页并在返回后向业务服务端核验 |
-| 仅需临时补充校区、学号等非密码参数 | `elecon.ui.requestInput`（见 [交互与前台输入](interactions.md#3-临时原生输入表单eleconuirequestinput)） |
+| 仅需临时补充校区、学号等非密码参数 | `elecon.ui.requestInput`（见 [交互与前台输入](interactions.md#_3-临时原生输入表单-elecon-ui-requestinput)） |
 | 无交互核验当前账号状态 | 同包 `account.session`（`operation: "status"`），严禁弹窗或自动重提密码 |
 | 校园内网纯 JS 应用隧道接入 | `defineTunnel(...)` 声明 `manifest.tunnels[]` 数据面 + 标准 `defineAccount` / `defineSession` 控制面；能力侧可声明 `tunnelMode: "onDemand"` 先用 `ctx.fetch(url, { tunnel: "direct", timeoutMs })` 自探测校园网/外部系统 VPN，直连不可达时再按需 `{ tunnel: "tunnel" }` 触发静默校验或卡片点击登录，避免进入首页即被 MFA 打断 |
 
@@ -139,7 +139,7 @@ async function saveVerifiedSession(session) {
   );
 }
 
-async function readAccessToken{
+async function readAccessToken() {
   const record = await authStore.entry("session");
   if (!record || record.expired) {
     throw Object.assign(new Error("authentication_required"), { code: "authentication_required" });

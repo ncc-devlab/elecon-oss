@@ -41,9 +41,9 @@
 
 以下标准能力通过专属功能页、二级门户或个人中心承载，不作为 `cards[].type` 填写：
 - **个人资料（`profile.me`，`1.0`）**：返回当前用户姓名、脱敏学号 `studentIdMasked`、院系、专业、年级、校区及身份类型（`undergraduate` / `graduate` / `faculty` / `staff` / `other` / `unknown`），详见 [profile.me.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/profile.me.schema.json)。
-- **教师检索与评价（`faculty.search`、`faculty.reviews`、`faculty.review.submit`）**：详见 [学校包开发指南](adapters-development.md#5-教师检索与评价接入)。
+- **教师检索与评价（`faculty.search`、`faculty.reviews`、`faculty.review.submit`）**：详见 [学校包开发指南](adapters-development.md#_5-教师检索与评价接入)。
 - **课程与群聊消息（`messages.*`）**：`messages.conversations` / `messages.list`、`messages.enrich`、`messages.history`、`messages.image`（按需为未撤回 `kind: "image"` 消息拉取 `≤ 1 MiB` 的 JPEG/PNG 原图，见 [messages.image.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/messages.image.schema.json)）、`messages.open`、`messages.send`、`messages.session`。
-- **包内零出网本地页面（`pages[].template = "package"` + `page.action`）**：承载高度定制的本地交互页面（如考勤签到页，见 [WebView 与包内本地页面](browser.md#4-包内零出网本地页面template-package)）。
+- **包内零出网本地页面（`pages[].template = "package"` + `page.action`）**：承载高度定制的本地交互页面（如考勤签到页，见 [WebView 与包内本地页面](browser.md#_4-包内零出网本地页面-template-package)）。
 
 ---
 
@@ -138,7 +138,7 @@ export const gradesList: CapabilityFn<"grades.list"> = async (_ctx, params = {})
 ```ts
 import type { CapabilityFn } from "@elecon/sdk";
 
-export const libraryLoans: CapabilityFn<"library.loans"> = async => ({
+export const libraryLoans: CapabilityFn<"library.loans"> = async () => ({
   items: [
     {
       bookId: "demo-loan-1",
@@ -174,12 +174,12 @@ export const librarySearch: CapabilityFn<"library.search"> = async (_ctx, params
 ```ts
 import type { CapabilityFn } from "@elecon/sdk";
 
-export const cardBalance: CapabilityFn<"card.balance"> = async => ({
+export const cardBalance: CapabilityFn<"card.balance"> = async () => ({
   balance: { amountMinor: 12345, currency: "CNY" },
   status: "active",
 });
 
-export const cardTransactions: CapabilityFn<"card.transactions"> = async => ({
+export const cardTransactions: CapabilityFn<"card.transactions"> = async () => ({
   items: [
     {
       transactionId: "demo-tx-1",
@@ -207,7 +207,7 @@ export const cardTransactions: CapabilityFn<"card.transactions"> = async => ({
 ```ts
 import type { CapabilityFn } from "@elecon/sdk";
 
-export const classroomBuildings: CapabilityFn<"classroom.buildings"> = async => ({
+export const classroomBuildings: CapabilityFn<"classroom.buildings"> = async () => ({
   items: [{ buildingId: "demo-building", building: "示例教学楼" }],
 });
 
@@ -250,7 +250,7 @@ export const classroomAvailable: CapabilityFn<"classroom.available"> = async (_c
 ### 水电 `energy`、空调 `climate`、电话黄页 `directory` 与通用卡片 `generic`
 
 - **水电 `energy`**：`energy.meters` 发现表具，`energy.usage` 返回读数、区间用量与剩余量（严格区分电量 `kWh` 与金额，见 [energy.usage.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/energy.usage.schema.json)）。
-- **空调 `climate`**：`climate.devices` 可离线返回当前身份已绑定的设备及支持的命令集，`climate.status` 查询实时开关与温度；显式控制按钮通过 `climate.command` 单次触发（见 [交互与前台输入](interactions.md#4-空调控制按钮climatecommand)）。
+- **空调 `climate`**：`climate.devices` 可离线返回当前身份已绑定的设备及支持的命令集，`climate.status` 查询实时开关与温度；显式控制按钮通过 `climate.command` 单次触发（见 [交互与前台输入](interactions.md#_4-空调控制按钮-climate-command)）。
 - **电话黄页 `directory`**：`directory.phones` 返回校内公开服务电话、分类、校区及可选核验日期 `verifiedDate` / 单条 `sourceUrl`（省略时回退顶层目录 `sourceUrl`，见 [directory.phones.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/directory.phones.schema.json) 与 [params.directory.phones.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.directory.phones.schema.json)）。无参基线响应默认 `search: "local"`，宿主直接对缓存目录做零 JS 本地实时筛选（包含运行时已拉取全量目录的场景）；若基线响应声明 `search: "script"`，宿主搜索框自动切换为显式提交模式，将 `{ query, category, page, size }` 发送给脚本并支持分页与运行时动态切回 `"local"`，点击号码拉起系统拨号盘。
 - **通用信息 `generic`**：`generic.section` 渲染纯文本语义键值与二维简表（见 [generic.section.schema.json](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/generic.section.schema.json)），在尚无专属领域模型时兜底使用。
 

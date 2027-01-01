@@ -13,7 +13,7 @@
 | 账号密码输入与保存密码 | 声明 `accounts` 并调用 `elecon.accounts.password`（见 [登录与凭据](accounts.md)） |
 | 空调开关与温控指令 | 原生空调按钮调用 `climate.command`（脚本内按需短轮询只读状态核实后，宿主单次调用 `climate.status` 刷新缓存） |
 | 扫码、现场拍照、选图与定位 | 声明 `scanner` / `deviceInputs` 并在前台调用 `elecon.ui.scanQRCode` 等端口 |
-| 高度定制的包内交互表单（如签到） | 声明 `pages[].template = "package"` 包内零出网 HTML 页，通过 `window.eleconPage` 受控交互（见 [WebView 与包内本地页面](browser.md#4-包内零出网本地页面template-package)） |
+| 高度定制的包内交互表单（如签到） | 声明 `pages[].template = "package"` 包内零出网 HTML 页，通过 `window.eleconPage` 受控交互（见 [WebView 与包内本地页面](browser.md#_4-包内零出网本地页面-template-package)） |
 
 注意：manifest 不存在 `actions` 或 `onClick` 字段，打包器会直接拒绝未知动作声明。
 
@@ -62,7 +62,7 @@
 当用户进入前台配置流程需补充短期文本、密码或单选参数时，可调用 `elecon.ui.requestInput`（每张表单 `1..8` 个字段，`select` 最多 20 项，单次调用最多顺序弹出 8 次，用户取消返回 `null`）：
 
 ```js
-async function requestCampus{
+async function requestCampus() {
   const answer = await elecon.ui.requestInput({
     title: "补充查询信息",
     message: "请选择本次查询校区。",

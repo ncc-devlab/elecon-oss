@@ -1,8 +1,6 @@
 {
   "$comment": "Single source of truth for @elecon/sdk & @elecon/cli upgrade notices and usage migrations. Consumed by `elecon doctor` and `elecon verify`.",
   "format": "elecon-sdk-migrations/1",
-  "sdkVersion": 1,
-  "schemaVersion": "1.0",
   "entries": [
     {
       "id": "explicit-define-adapter",
@@ -46,7 +44,7 @@
       "severity": "info",
       "detector": "raw-global-fetch-mock",
       "title": "离线单测推荐使用 @elecon/sdk/testing 的 createAdapterHarness",
-      "summary": "createAdapterHarness 自动按 manifest.origins 核验网络白名单、检查 QuickJS 严格 JSON 序列化并对接 v1.0 输出 Schema，避免手工劫持 globalThis.fetch 漏检宿主约束。",
+      "summary": "createAdapterHarness 自动按 manifest.origins 核验网络白名单、检查 QuickJS 严格 JSON 序列化并对接 SDK 输出 Schema，避免手工劫持 globalThis.fetch 漏检宿主约束。",
       "fixHint": "改用 `createAdapterHarness(adapter, { validatorFor })` 与 `harness.invoke(...)` 编写离线能力测试。"
     },
     {

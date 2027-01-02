@@ -1,5 +1,5 @@
 // DO NOT EDIT —— 由 tools/src/codegen 从 contract/schema/ 生成。
-// 改动请改 schema 并重跑 `npm run codegen`（红线 #6：契约即承重墙）。
+// 改动请修改契约 schema 并重跑 `npm run codegen -w tools`。
 
 export interface AccountSession {
   /** authenticated 仅源站验证成功；signedOut 无凭据；expired 仅明确失效；网络错误/未验证为 unknown。 */

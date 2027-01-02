@@ -8,6 +8,7 @@ import {
 } from "./src/index.js";
 
 export default defineAdapter({
+  sdkVersion: 1,
   id: "example.tunnel-account",
   schoolId: "example",
   version: "1.0.0",

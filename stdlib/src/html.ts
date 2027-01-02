@@ -19,7 +19,6 @@ export {
   find,
   findAll,
   findOne,
-  findOneChild,
   getAttributeValue,
   getChildren,
   getName,
@@ -35,6 +34,11 @@ export {
   textContent,
 } from "domutils";
 export { Parser, parseDocument } from "htmlparser2";
+
+/** Backward-compatible `findOneChild` helper (removed in `domutils` 4.x). */
+export function findOneChild<T extends AnyNode>(test: (elem: T) => boolean, nodes: T[]): T | undefined {
+  return nodes.find(test);
+}
 
 // ---- 高层只读 HTML 查询与提取（loadHtml / HtmlNode / htmlToText） ----
 

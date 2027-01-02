@@ -52,7 +52,7 @@ npx --no-install elecon schema notice.list --example --json
 npx --no-install elecon sdk-ref --json
 ```
 
-以项目安装版本返回的字段、写入策略和错误码为准。核对 `elecon-script/1`、`sdkVersion = 1` 和 `schemaVersion = "1.0"`。插件运行于 QuickJS，避免依赖 Node.js、文件系统或浏览器 DOM。
+以项目安装版本返回的字段、写入策略和错误码为准。核对 `elecon-script/1`、`sdkVersion = 1` 和 `minSupportSDK = 1`。插件运行于 QuickJS，避免依赖 Node.js、文件系统或浏览器 DOM。
 
 ## 哪些事要留给人
 

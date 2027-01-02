@@ -22,7 +22,7 @@ features:
   - title: 查阅能力契约
     details: 按功能查找输入参数、返回数据和字段示例，核对客户端支持的格式。
     link: /reference/capabilities
-    linkText: 40 项能力参考
+    linkText: 43 项能力参考
   - title: 调试与交付
     details: 在浏览器中预览卡片，用合成数据测试异常情况，检查插件并签名打包。
     link: /guide/debugging
@@ -33,6 +33,6 @@ features:
 
 [AI 协作指南与 Skill](/guide/agent-workflow) · [SDK 与宿主接口](/guide/sdk-and-host) · [CLI 速查](/reference/cli) · [错误码](/reference/host-errors) · [模拟校园](https://sandbox.elecon.app/) · [示例源码](https://github.com/ncc-devlab/elecon-adapters/tree/main/examples) · [AI 索引](https://docs.elecon.app/llms.txt)
 
-`elecon-script/1`　`sdkVersion = 1`　`schemaVersion = 1.0`
+`elecon-script/1`　脚本目标 `sdkVersion = 1`　宿主下限 `minSupportSDK = 1`　工具链 `1.0.0-rc`
 
 </div>

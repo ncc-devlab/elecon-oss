@@ -1,5 +1,5 @@
 // DO NOT EDIT —— 由 tools/src/codegen 从 contract/schema/ 生成。
-// 改动请改 schema 并重跑 `npm run codegen`（红线 #6：契约即承重墙）。
+// 改动请修改契约 schema 并重跑 `npm run codegen -w tools`。
 
 export interface CardQr {
   /** 学校返回的原始二维码文本载荷（与 imageBase64 至少提供一项；同时提供时宿主优先原生矢量绘制并适配主题色与深色模式）。仅供当前前台页面短时显示，不写缓存或日志。 */

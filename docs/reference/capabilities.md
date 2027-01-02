@@ -1,6 +1,6 @@
 # 能力契约参考（43 项）
 
-本页由 `contract/script-capabilities.json` 自动生成（单基线 `schemaVersion = "1.0"`），与 `@elecon/cli` 内置的 `npx elecon schema --list` 保持 100% 一致。
+本页由 `contract/script-capabilities.json` 自动生成（支持 SDK 1–1），与 `@elecon/cli` 内置的 `npx elecon schema --list` 保持 100% 一致。
 
 > 精确字段校验与合法输出示例可直接在本地运行 `npx elecon schema <capability> --example --json`。
 

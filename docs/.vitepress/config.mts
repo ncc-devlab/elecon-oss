@@ -4,7 +4,7 @@ export default defineConfig({
   base: process.env.VITEPRESS_BASE || "/",
   lang: "zh-CN",
   title: "Elecon Docs",
-  description: "Elecon 脚本 SDK、v1.0 能力契约与学校适配器开发文档",
+  description: "Elecon 脚本 SDK、能力契约与学校适配器开发文档",
   cleanUrls: true,
   lastUpdated: false,
   ignoreDeadLinks: false,
@@ -79,7 +79,7 @@ export default defineConfig({
         text: "自动生成参考",
         collapsed: false,
         items: [
-          { text: "40 项能力契约", link: "/reference/capabilities" },
+          { text: "43 项能力契约", link: "/reference/capabilities" },
           { text: "宿主错误码", link: "/reference/host-errors" },
           { text: "@elecon/cli 速查", link: "/reference/cli" },
         ],

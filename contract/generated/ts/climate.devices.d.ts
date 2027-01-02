@@ -1,5 +1,5 @@
 // DO NOT EDIT —— 由 tools/src/codegen 从 contract/schema/ 生成。
-// 改动请改 schema 并重跑 `npm run codegen`（红线 #6：契约即承重墙）。
+// 改动请修改契约 schema 并重跑 `npm run codegen -w tools`。
 
 export interface ClimateDevices {
   /** 空调接入方式：deviceCode（输入/扫码设备码绑定）、account（独立身份登录空调厂商或校园服务获取设备）。省略时按设备列表默认展示。 */

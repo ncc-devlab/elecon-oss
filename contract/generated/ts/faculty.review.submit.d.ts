@@ -1,5 +1,5 @@
 // DO NOT EDIT —— 由 tools/src/codegen 从 contract/schema/ 生成。
-// 改动请改 schema 并重跑 `npm run codegen`（红线 #6：契约即承重墙）。
+// 改动请修改契约 schema 并重跑 `npm run codegen -w tools`。
 
 export interface FacultyReviewSubmit {
   /** 与请求相同的教师ID。 */

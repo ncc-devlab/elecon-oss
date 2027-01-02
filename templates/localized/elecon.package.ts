@@ -2,6 +2,7 @@ import { defineAdapter } from "@elecon/sdk";
 import { genericSection } from "./src/index.js";
 
 export default defineAdapter({
+  sdkVersion: 1,
   id: "school-localized-example",
   version: "1.0.0",
   schoolId: "example",

@@ -1,5 +1,5 @@
 // DO NOT EDIT —— 由 tools/src/codegen 从 contract/schema/ 生成。
-// 改动请改 schema 并重跑 `npm run codegen`（红线 #6：契约即承重墙）。
+// 改动请修改契约 schema 并重跑 `npm run codegen -w tools`。
 
 export interface CardTransactions {
   /** 校内作用域的真实一卡通卡号；可选，缺失表示来源未提供，查询结果属于当前已认证校园卡账户，不得用学号、openid 或占位值替代。 */

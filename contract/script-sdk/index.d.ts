@@ -25,3 +25,4 @@ export {
   parseJsonInput,
 } from "./runtime.js";
 export type * from "./types.js";
+export { sdkVersion, minSupportSDK } from "./sdk-support.js";

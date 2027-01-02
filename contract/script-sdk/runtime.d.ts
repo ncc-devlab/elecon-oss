@@ -368,6 +368,8 @@ export interface AdapterPermissions {
 }
 
 export interface AdapterSpec {
+  /** Target contract. Projects written before explicit targeting remain on SDK 1. */
+  readonly sdkVersion?: import("./sdk-support.js").ScriptSdkTarget;
   id: string;
   version: string;
   schoolId: string;

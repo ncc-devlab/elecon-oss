@@ -1,9 +1,9 @@
 # `@elecon/cli` 与 `@elecon/sdk` 命令速查
 
-Elecon 官方 SDK 与 CLI 已发布至 npm，外部适配器项目直接安装即可完成开发、校验、预览与打包签发：
+使用与本手册匹配的 SDK 和 CLI。两个包均可从 npm 下载后，按以下命令精确锁定工具链。
 
 ```bash
-npm install --save-dev --save-exact @elecon/cli@1.0.0 @elecon/sdk@1.0.0
+npm install --save-dev --save-exact @elecon/cli@1.0.0-rc @elecon/sdk@1.0.0-rc
 ```
 
 ## 常用命令

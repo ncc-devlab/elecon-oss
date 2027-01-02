@@ -1,5 +1,5 @@
 // DO NOT EDIT —— 由 tools/src/codegen 从 contract/schema/ 生成。
-// 改动请改 schema 并重跑 `npm run codegen`（红线 #6：契约即承重墙）。
+// 改动请修改契约 schema 并重跑 `npm run codegen -w tools`。
 
 export interface ParamsDirectoryPhones {
   /** 用户提交的电话检索关键词（名称、部门、校区或号码）；省略表示拉取基线目录或仅按分类分页浏览，仅在基线目录声明 search 为 script 时由宿主发送。 */

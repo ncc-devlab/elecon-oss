@@ -13,11 +13,11 @@
 
 ## 在本地创建插件
 
-准备 Node.js 20 或更高版本和 npm。在**新建的空目录**中按顺序执行下列命令。已有项目请沿用它的锁文件和工具版本。
+准备 Node.js 20 或更高版本和 npm。本手册使用 `1.0.0-rc` 工具链。确认 SDK 和 CLI 的该版本均已发布后，在**新建的空目录**中按顺序执行下列命令。已有项目请沿用它的锁文件和工具版本。
 
 ```bash
 npm init -y
-npm install --save-dev --save-exact @elecon/cli@1.0.0 @elecon/sdk@1.0.0
+npm install --save-dev --save-exact @elecon/cli@1.0.0-rc @elecon/sdk@1.0.0-rc
 npx elecon init --dir ./my-school --id school-demo --school-id demo --school-name "示例大学" --yes
 ```
 

@@ -1,6 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { htmlToText, loadHtml, makeUrlAbsolute, normalizeDate, parseDocument, selectOne, wrapHtmlNode } from "../../../client/assets/stdlib/html.bundle.js";
+import {
+  existsOne,
+  findAll,
+  findOne,
+  findOneChild,
+  getText,
+  htmlToText,
+  innerText,
+  isTag,
+  loadHtml,
+  makeUrlAbsolute,
+  normalizeDate,
+  parseDocument,
+  selectAll,
+  selectOne,
+  textContent,
+  wrapHtmlNode,
+} from "../../../client/assets/stdlib/html.bundle.js";
 
 test("loadHtml CSS selectors, attribute/class helpers, and baseUrl resolution", () => {
   const html = `<!doctype html>
@@ -204,4 +221,39 @@ test("normalizeDate validates real calendar dates and makeUrlAbsolute uses stand
   );
   assert.equal(makeUrlAbsolute("javascript:alert(1)", "https://jwc.demo.edu.cn/"), "");
   assert.equal(makeUrlAbsolute("   ", "https://jwc.demo.edu.cn/"), "");
+});
+
+test("findOneChild preserves sdkVersion=1 domutils compatibility and deeply nested DOM stays safe (DEP-01)", () => {
+  const doc = parseDocument("<ul><li id='a'>1</li><li id='b'>2</li></ul>");
+  const ul = selectOne("ul", doc);
+  assert.ok(ul);
+  const matched = findOneChild((n) => isTag(n) && n.attribs.id === "b", ul.children);
+  assert.ok(matched && isTag(matched));
+  assert.equal(textContent(matched), "2");
+  assert.equal(
+    findOneChild((n) => isTag(n) && n.attribs.id === "missing", ul.children),
+    undefined,
+  );
+
+  // Deeply nested HTML tree exercises iterative traversal in domutils >= 4.2.0
+  // and css-select >= 7.0.0 without overflowing the call stack.
+  const depth = 6000;
+  const deepHtml = `${"<div>".repeat(depth)}<span class="leaf">ok</span>${"</div>".repeat(depth)}`;
+  const deepDoc = parseDocument(deepHtml);
+  assert.equal(textContent(deepDoc), "ok");
+  assert.equal(innerText(deepDoc), "ok");
+  assert.equal(getText(deepDoc.children), "ok");
+  assert.equal(
+    existsOne((el) => el.name === "span" && el.attribs.class === "leaf", deepDoc.children),
+    true,
+  );
+  const leaf = findOne((el) => el.name === "span", deepDoc.children);
+  assert.ok(leaf);
+  assert.equal(findAll((el) => el.name === "span", deepDoc.children).length, 1);
+  assert.equal(selectAll("span.leaf", deepDoc).length, 1);
+  assert.equal(selectAll("div", deepDoc).length, depth);
+
+  // Nested pseudo-selectors parse cleanly under css-what >= 8.1.0 + css-select >= 7.0.0.
+  const nestedSelector = `${":is(".repeat(100)}ul${")".repeat(100)}`;
+  assert.equal(selectAll(nestedSelector, doc).length, 1);
 });

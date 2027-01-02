@@ -10,7 +10,7 @@
 | [attendance.summary](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.attendance.summary.schema.json) | 与明细相同 | [分组指标或校方结论](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/attendance.summary.schema.json) |
 | [transport.schedule](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.transport.schedule.schema.json) | `serviceDate`、`dayType`、`lineId`、`fromCampus`、`toCampus`、`fromStop`、`toStop`、`cursor` | [定时班次或间隔服务](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/transport.schedule.schema.json) |
 
-保持 `sdkVersion = 1` 和 `schemaVersion = 1.0`。三项均只读，可缓存 300 秒，保留期 7 天，默认关闭预加载，不作为后台任务目标。三个查询的参数都拒绝未知字段，结果允许附加字段。宿主先用运行时校验器检查，再用 Dart 模型读取。类型声明无法单独表达所有跨字段约束。
+保持 `sdkVersion = 1`。三项均只读，可缓存 300 秒，保留期 7 天，默认关闭预加载，不作为后台任务目标。三个查询的参数都拒绝未知字段，结果允许附加字段。宿主先用运行时校验器检查，再用 Dart 模型读取。类型声明无法单独表达所有跨字段约束。
 
 ## 已签、到课、计入分别回答
 

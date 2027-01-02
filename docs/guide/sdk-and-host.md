@@ -4,6 +4,19 @@
 
 当前宿主面向 `sdkVersion = 1` 单基线提供统一的 QuickJS ES 模块运行环境。精确类型签名以 [types.d.ts](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/types.d.ts)、[globals.d.ts](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/globals.d.ts)、[stdlib.d.ts](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/stdlib.d.ts) 与 [package-page.d.ts](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/package-page.d.ts) 为准。
 
+### 选择目标 SDK
+
+在 `defineAdapter` 中写明整数 `sdkVersion: 1`。省略时保持 SDK 1，升级 CLI 不会自动调高目标。旧工具链创建的项目可以继续构建。签名清单只含目标，禁止添加 `minSupportSDK`、`minHostVersion` 或按能力标注版本。
+
+`npx elecon sdk-ref --json` 和 `npx elecon schema --list --json` 给出工具链支持的闭区间。也可以从 `@elecon/sdk` 导入 `minSupportSDK` 与 `sdkVersion`。这些值反映构建时的工具链，用户设备上的实际范围见「设置 → 关于」。
+
+| 情况 | 处理 |
+|---|---|
+| 目标高于宿主上限 | 提示更新 Elecon 或选择兼容的旧版脚本 |
+| 目标低于宿主下限 | 暂停该包，寻找目标受支持的脚本更新 |
+| 目标在范围内 | 继续检查签名、全部能力与依赖。未知能力会阻止整包运行 |
+| 官方目录不可用或新版目标过高 | 已安装且兼容的版本继续运行。新版不会自动覆盖旧包 |
+
 ## 1. 全局运行环境与标准 Web API
 
 每次脚本调用均在独立新建的 QuickJS 引擎实例中加载入口模块：
@@ -20,6 +33,7 @@ import { defineAdapter, errors } from "@elecon/sdk";
 const CAMPUS = "https://campus.example.edu";
 
 export default defineAdapter({
+  sdkVersion: 1,
   id: "school-campus-demo",
   version: "1.0.0",
   schoolId: "campus_demo",

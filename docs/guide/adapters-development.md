@@ -2,7 +2,7 @@
 
 [返回目录](index.md) · [用户动线与触发逻辑](user-journey.md) · [快速开始](quick-start.md)
 
-本指南面向新学校适配作者与仓内学校脚本维护者。当前全仓采用预发版单基线：签名源码包格式 `elecon-script/1`、宿主 `sdkVersion = 1`、全部领域能力 `schemaVersion = "1.0"`。精确契约定义见 [包清单 Schema](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-package.schema.json)、[能力策略表](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-capabilities.json)、[领域 Schema 目录](https://github.com/ncc-devlab/elecon-oss/tree/main/contract/schema/) 与 [SDK 类型声明](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/types.d.ts)。
+本指南面向新学校适配作者与仓内学校脚本维护者。当前全仓采用预发版单基线：签名源码包格式 `elecon-script/1`、宿主 `sdkVersion = 1`、`minSupportSDK = 1`。精确契约定义见 [包清单 Schema](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-package.schema.json)、[能力策略表](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-capabilities.json)、[领域 Schema 目录](https://github.com/ncc-devlab/elecon-oss/tree/main/contract/schema/) 与 [SDK 类型声明](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/script-sdk/types.d.ts)。
 
 ## 1. 仓库资产与职责边界
 
@@ -27,7 +27,7 @@
 4. **编写无跨轮残留的模块实现**：每次能力调用都在全新 QuickJS 实例中运行，内存变量不跨调用保留。标准查询输出由宿主自动缓存；脚本私有派生缓存使用 `elecon.cache.open(id)`，跨升级保留的用户配置使用 `elecon.storage.open(id)`，认证票据使用 `elecon.credentials.open(namespace)`。外部写操作前需持久记录幂等键时，写入凭据库并调用 `await credentials.flush()`。
 5. **离线回归、脱敏夹具与真机走查**：
    - 优先使用合成响应。若必须使用抓包，由开发者本人在本地执行 `npx elecon har sanitize <raw.har> --host <domain> --out <dir>`，逐项核查后再分享夹具。不得提供原始 HAR、账号和凭据。
-   - 使用 `@elecon/sdk/testing` 的 `createAdapterHarness(adapter, { validatorFor })` 编写离线单测（自动强制 `origins` 白名单、QuickJS 严格 JSON 序列化与 `v1.0` Schema 校验），或用 `npx elecon run <dir> <capability> --fixture <routes.json>` 离线试跑。访问真实系统前须确认授权与目标；
+   - 使用 `@elecon/sdk/testing` 的 `createAdapterHarness(adapter, { validatorFor })` 编写离线单测（自动强制 `origins` 白名单、QuickJS 严格 JSON 序列化与 SDK 输入输出校验），或用 `npx elecon run <dir> <capability> --fixture <routes.json>` 离线试跑。访问真实系统前须确认授权与目标；
    - 运行 `npx elecon verify <dir> --json` 与 `npx elecon doctor <dir>`，通过后打包签发 `.eleconpkg` 导入客户端走查首次加载、缺账号引导、取消、切后台恢复、切换来源与超时未知态。
    - **SDK 升级演进同步**：升级 `@elecon/sdk` 与 `@elecon/cli` 时保持两者版本一致，升级后执行 `npx elecon doctor --since <旧版本>` 读取来自 `contract/sdk-migrations.json` 的变更提示与静态用法检测，并通过 `npx elecon schema` / `npx elecon sdk-ref` 查询随当前版本打包的最新单一事实源契约。
 

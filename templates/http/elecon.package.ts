@@ -2,6 +2,7 @@ import { defineAdapter } from "@elecon/sdk";
 import { browserCookies, CAMPUS_ORIGIN, campusAccount, noticeList } from "./src/index.js";
 
 export default defineAdapter({
+  sdkVersion: 1,
   id: "school-http-example",
   version: "1.0.0",
   schoolId: "example",

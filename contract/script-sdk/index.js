@@ -19,3 +19,4 @@ export {
   errors,
   parseJsonInput,
 } from "./runtime.js";
+export { sdkVersion, minSupportSDK } from "./sdk-support.js";

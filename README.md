@@ -36,4 +36,4 @@ npm run docs:build:gh-pages # GitHub Pages 子路径构建（/elecon-oss/）
 - **文档（`docs/`）**：[CC BY-NC-SA 4.0](./LICENSE-DOCS)
 - **品牌保留**：`Elecon` 名称、Logo 及 `elecon.app` 官方标识不随开源许可授权。
 
-> 本仓库与 <https://docs.elecon.app> 均由上游私有主仓 CI 自动发布（当前导出基线：`6e8ccce428f7` · SDK `1.0.0`），本仓库不持有任何部署密钥。如需提交 SDK / 文档 Issue 或参与讨论，欢迎在本仓提 Issue；具体学校适配器 PR 请前往 [ncc-devlab/elecon-adapters](https://github.com/ncc-devlab/elecon-adapters)。
+> 本仓库与 <https://docs.elecon.app> 均由上游私有主仓 CI 自动发布（当前导出基线：`f1017c025ee0` · SDK `1.0.0`），本仓库不持有任何部署密钥。如需提交 SDK / 文档 Issue 或参与讨论，欢迎在本仓提 Issue；具体学校适配器 PR 请前往 [ncc-devlab/elecon-adapters](https://github.com/ncc-devlab/elecon-adapters)。

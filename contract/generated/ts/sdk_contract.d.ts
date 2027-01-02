@@ -3,6 +3,8 @@
 
 import type { CapabilitySpec } from "../../script-sdk/runtime.js";
 import type { AccountSession } from "./account.session.js";
+import type { AttendanceRecords } from "./attendance.records.js";
+import type { AttendanceSummary } from "./attendance.summary.js";
 import type { CalendarAcademic } from "./calendar.academic.js";
 import type { CardBalance } from "./card.balance.js";
 import type { CardQr } from "./card.qr.js";
@@ -38,6 +40,8 @@ import type { NoticeList } from "./notice.list.js";
 import type { PageAction } from "./page.action.js";
 import type { PageQuery } from "./page.query.js";
 import type { ParamsAccountSession } from "./params.account.session.js";
+import type { ParamsAttendanceRecords } from "./params.attendance.records.js";
+import type { ParamsAttendanceSummary } from "./params.attendance.summary.js";
 import type { ParamsCardTransactions } from "./params.card.transactions.js";
 import type { ParamsClassroomAvailable } from "./params.classroom.available.js";
 import type { ParamsClassroomBuildings } from "./params.classroom.buildings.js";
@@ -70,15 +74,21 @@ import type { ParamsQueryControls } from "./params.query.controls.js";
 import type { ParamsQueryPrefetch } from "./params.query.prefetch.js";
 import type { ParamsScheduleWeek } from "./params.schedule.week.js";
 import type { ParamsTermList } from "./params.term.list.js";
+import type { ParamsTransportSchedule } from "./params.transport.schedule.js";
 import type { ProfileMe } from "./profile.me.js";
 import type { QueryControls } from "./query.controls.js";
 import type { QueryPrefetch } from "./query.prefetch.js";
 import type { ScheduleWeek } from "./schedule.week.js";
 import type { TermList } from "./term.list.js";
+import type { TransportSchedule } from "./transport.schedule.js";
 
 export interface AdapterCapabilityMap {
   /** 脚本声明账号状态及显式登录（ADR-066）；状态检查无交互，禁止预加载与缓存。 */
   "account.session"?: CapabilitySpec<ParamsAccountSession, AccountSession>;
+  /** 查询考勤操作流水与校方判定 */
+  "attendance.records"?: CapabilitySpec<ParamsAttendanceRecords, AttendanceRecords>;
+  /** 查询考勤指标与校方结论 */
+  "attendance.summary"?: CapabilitySpec<ParamsAttendanceSummary, AttendanceSummary>;
   /** 获取校历 */
   "calendar.academic"?: CapabilitySpec<Record<string, unknown>, CalendarAcademic>;
   /** 获取一卡通余额 */
@@ -157,4 +167,6 @@ export interface AdapterCapabilityMap {
   "schedule.week"?: CapabilitySpec<ParamsScheduleWeek, ScheduleWeek>;
   /** 获取学年学期列表 */
   "term.list"?: CapabilitySpec<ParamsTermList, TermList>;
+  /** 查询校车定时班次与间隔服务 */
+  "transport.schedule"?: CapabilitySpec<ParamsTransportSchedule, TransportSchedule>;
 }

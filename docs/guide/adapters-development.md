@@ -12,7 +12,7 @@
 |---|---|---|
 | 最小合成模板 | [school-scripts/_template/](https://github.com/ncc-devlab/elecon-oss/tree/main/templates/) | 复制 HTTP、浏览器、签到、隧道、多语言、离线资产等骨架 |
 | 学校实现与测试 | [官方适配器仓库](https://github.com/ncc-devlab/elecon-adapters) | 学校插件、合成用例与协作规则 |
-| 标准契约与 SDK | [contract/](https://github.com/ncc-devlab/elecon-oss/tree/main/contract/) | 40 项标准能力的输入/输出 JSON Schema 与 TypeScript 声明（`@elecon/sdk` 导出 `defineAdapter`、`defineVariants`、`CapabilityFn<K>` 与 `@elecon/sdk/testing`） |
+| 标准契约与 SDK | [contract/](https://github.com/ncc-devlab/elecon-oss/tree/main/contract/) | 43 项标准能力的输入/输出 JSON Schema 与 TypeScript 声明（`@elecon/sdk` 导出 `defineAdapter`、`defineVariants`、`CapabilityFn<K>` 与 `@elecon/sdk/testing`） |
 | 打包、签名与脱敏工具 | `@elecon/cli` · `elecon scan` | 静态校验、Ed25519 签发与合成夹具隐私扫描 |
 
 ## 2. 从学校协议到可安装包

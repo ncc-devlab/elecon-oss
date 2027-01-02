@@ -1,0 +1,555 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "elecon.attendance.records",
+  "title": "考勤流水与判定",
+  "type": "object",
+  "required": [
+    "scope"
+  ],
+  "properties": {
+    "scope": {
+      "type": "object",
+      "properties": {
+        "term": {
+          "type": "string",
+          "minLength": 1,
+          "description": "来源学期标识。缺省沿用来源范围。"
+        },
+        "courseId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "校内课程标识。缺失时不可用同名课程推断。"
+        },
+        "teachingClassId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "校内教学班标识。缺失时不可按课程合班。"
+        },
+        "startDate": {
+          "type": "string",
+          "format": "date",
+          "description": "学校本地起始日（含）。缺省不指定下界。"
+        },
+        "endDate": {
+          "type": "string",
+          "format": "date",
+          "description": "学校本地截止日（含）。缺省不指定上界。"
+        },
+        "courseName": {
+          "type": "string",
+          "minLength": 1,
+          "description": "课程原名。缺失时来源未提供。"
+        },
+        "teachingClassName": {
+          "type": "string",
+          "minLength": 1,
+          "description": "教学班原名。缺失时来源未提供。"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "来源对统计范围或周期的原始说明。缺失时不补写。"
+        },
+        "timeZone": {
+          "type": "string",
+          "minLength": 1,
+          "description": "学校时区的 IANA 名称。缺失时不得用设备时区推算绝对时刻。"
+        }
+      },
+      "description": "实际覆盖的范围。空对象表示来源默认范围，不能推定为当前学期。"
+    },
+    "events": {
+      "type": "object",
+      "required": [
+        "coverage",
+        "items"
+      ],
+      "properties": {
+        "coverage": {
+          "type": "string",
+          "enum": [
+            "complete",
+            "partial",
+            "unknown"
+          ],
+          "description": "当前返回内容对所述范围的覆盖程度。部分或未知时，空表不能证明没有记录。"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "description": "来源记录标识。缺失时不由时间或课名拼接。"
+              },
+              "courseId": {
+                "type": "string",
+                "minLength": 1,
+                "description": "校内课程标识。缺失时不可用同名课程推断。"
+              },
+              "courseName": {
+                "type": "string",
+                "minLength": 1,
+                "description": "课程原名。缺失时来源未提供。"
+              },
+              "teachingClassId": {
+                "type": "string",
+                "minLength": 1,
+                "description": "校内教学班标识。缺失时不可按课程合班。"
+              },
+              "teachingClassName": {
+                "type": "string",
+                "minLength": 1,
+                "description": "教学班原名。缺失时来源未提供。"
+              },
+              "activityId": {
+                "type": "string",
+                "minLength": 1,
+                "description": "来源活动引用。缺失时不推断操作与判定的关联。"
+              },
+              "activityName": {
+                "type": "string",
+                "minLength": 1,
+                "description": "活动名称。缺失时来源未提供。"
+              },
+              "lessonRef": {
+                "type": "string",
+                "minLength": 1,
+                "description": "课次引用。缺失时不得仅凭时间合并记录。"
+              },
+              "location": {
+                "type": "string",
+                "minLength": 1,
+                "description": "教室或登记点名称。缺失时省略，不传定位坐标。"
+              },
+              "rawLabel": {
+                "type": "string",
+                "minLength": 1,
+                "description": "来源状态原文。缺失时仅展示已知语义。"
+              },
+              "occurredAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "实际操作时刻。缺少时区依据时仅保留时间原文。"
+              },
+              "timeText": {
+                "type": "string",
+                "minLength": 1,
+                "description": "来源的本地时间原文。缺失时不补造时间。"
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "checkIn",
+                  "checkOut",
+                  "other",
+                  "unknown"
+                ],
+                "description": "登记动作。缺失时来源未区分。"
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "card",
+                  "qr",
+                  "gesture",
+                  "position",
+                  "teacher",
+                  "other",
+                  "unknown"
+                ],
+                "description": "来源明确的采集方式或活动要求。缺失时不推断。"
+              },
+              "methodLabel": {
+                "type": "string",
+                "minLength": 1,
+                "description": "签到方式原名。缺失时仅用分类。"
+              },
+              "receipt": {
+                "type": "string",
+                "enum": [
+                  "accepted",
+                  "rejected",
+                  "unknown"
+                ],
+                "description": "来源对本次操作的处理结果。缺失时未报告。"
+              },
+              "matched": {
+                "type": "boolean",
+                "description": "流水是否被来源匹配为有效。缺失时未知，不代表已关联到某门课。"
+              }
+            },
+            "anyOf": [
+              {
+                "required": [
+                  "occurredAt"
+                ]
+              },
+              {
+                "required": [
+                  "timeText"
+                ]
+              },
+              {
+                "required": [
+                  "activityName"
+                ]
+              }
+            ],
+            "description": "单次操作，不代表最终出勤。"
+          },
+          "description": "当前范围内的操作流水，可为空。"
+        }
+      },
+      "description": "操作流水。缺失表示此次没有提供此类数据。"
+    },
+    "results": {
+      "type": "object",
+      "required": [
+        "coverage",
+        "items"
+      ],
+      "properties": {
+        "coverage": {
+          "type": "string",
+          "enum": [
+            "complete",
+            "partial",
+            "unknown"
+          ],
+          "description": "当前返回内容对所述范围的覆盖程度。部分或未知时，空表不能证明没有记录。"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "unit",
+              "kind",
+              "outcomes"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "description": "来源记录标识。缺失时不由时间或课名拼接。"
+              },
+              "courseId": {
+                "type": "string",
+                "minLength": 1,
+                "description": "校内课程标识。缺失时不可用同名课程推断。"
+              },
+              "courseName": {
+                "type": "string",
+                "minLength": 1,
+                "description": "课程原名。缺失时来源未提供。"
+              },
+              "teachingClassId": {
+                "type": "string",
+                "minLength": 1,
+                "description": "校内教学班标识。缺失时不可按课程合班。"
+              },
+              "teachingClassName": {
+                "type": "string",
+                "minLength": 1,
+                "description": "教学班原名。缺失时来源未提供。"
+              },
+              "activityId": {
+                "type": "string",
+                "minLength": 1,
+                "description": "来源活动引用。缺失时不推断操作与判定的关联。"
+              },
+              "activityName": {
+                "type": "string",
+                "minLength": 1,
+                "description": "活动名称。缺失时来源未提供。"
+              },
+              "lessonRef": {
+                "type": "string",
+                "minLength": 1,
+                "description": "课次引用。缺失时不得仅凭时间合并记录。"
+              },
+              "location": {
+                "type": "string",
+                "minLength": 1,
+                "description": "教室或登记点名称。缺失时省略，不传定位坐标。"
+              },
+              "rawLabel": {
+                "type": "string",
+                "minLength": 1,
+                "description": "来源状态原文。缺失时仅展示已知语义。"
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "card",
+                  "qr",
+                  "gesture",
+                  "position",
+                  "teacher",
+                  "other",
+                  "unknown"
+                ],
+                "description": "来源明确的采集方式或活动要求。缺失时不推断。"
+              },
+              "methodLabel": {
+                "type": "string",
+                "minLength": 1,
+                "description": "签到方式原名。缺失时仅用分类。"
+              },
+              "date": {
+                "type": "string",
+                "format": "date",
+                "description": "学校本地考勤日。缺失时不推断日期。"
+              },
+              "startPeriod": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "起始节次。缺失时未知。"
+              },
+              "endPeriod": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "结束节次（含）。缺失时未知。"
+              },
+              "startTime": {
+                "type": "string",
+                "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$",
+                "description": "学校本地开始时间 HH:mm。缺失时不补零点。"
+              },
+              "endTime": {
+                "type": "string",
+                "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$",
+                "description": "学校本地结束时间 HH:mm。缺失时未知。"
+              },
+              "teacher": {
+                "type": "string",
+                "minLength": 1,
+                "description": "任课教师名。缺失时未知。"
+              },
+              "unit": {
+                "type": "string",
+                "enum": [
+                  "activity",
+                  "lesson",
+                  "period",
+                  "day"
+                ],
+                "description": "判定粒度，不能用节次跨度折算次数。"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "sign",
+                  "attendance"
+                ],
+                "description": "签到状态或出勤判定。未签不等于缺勤。"
+              },
+              "outcomes": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "signed",
+                    "unsigned",
+                    "proxySigned",
+                    "expired",
+                    "other",
+                    "unknown",
+                    "normal",
+                    "late",
+                    "earlyLeave",
+                    "absent",
+                    "leave",
+                    "pending",
+                    "notRequired"
+                  ],
+                  "description": "单项判定。"
+                },
+                "minItems": 1,
+                "uniqueItems": true,
+                "description": "校方明确给出的结果。只有迟到与早退可并存。"
+              },
+              "counting": {
+                "type": "string",
+                "enum": [
+                  "included",
+                  "excluded",
+                  "unknown"
+                ],
+                "description": "校方是否明确计入考勤。缺失时未知。"
+              },
+              "countingReason": {
+                "type": "string",
+                "minLength": 1,
+                "description": "计入或排除原因。缺失时未知。"
+              },
+              "leaveType": {
+                "type": "string",
+                "minLength": 1,
+                "description": "假别原文。缺失时不细分。"
+              },
+              "submittedAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "来源标注的提交时刻。缺失时不得以活动开始时间替代。"
+              },
+              "appealStatus": {
+                "type": "string",
+                "minLength": 1,
+                "description": "复核状态原文。缺失时不推定可申诉。"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "来源标明的最后更新时间。缺失时不以本地抓取时间代替。"
+              }
+            },
+            "anyOf": [
+              {
+                "required": [
+                  "id"
+                ]
+              },
+              {
+                "required": [
+                  "date"
+                ]
+              },
+              {
+                "required": [
+                  "lessonRef"
+                ]
+              },
+              {
+                "required": [
+                  "activityId"
+                ]
+              },
+              {
+                "required": [
+                  "activityName"
+                ]
+              },
+              {
+                "required": [
+                  "courseId"
+                ]
+              },
+              {
+                "required": [
+                  "courseName"
+                ]
+              },
+              {
+                "required": [
+                  "teachingClassId"
+                ]
+              }
+            ],
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "sign",
+                    "description": "限定本分支的判定语义。"
+                  },
+                  "outcomes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "signed",
+                        "unsigned",
+                        "proxySigned",
+                        "expired",
+                        "other",
+                        "unknown"
+                      ],
+                      "description": "该类判定的状态。"
+                    },
+                    "maxItems": 1,
+                    "description": "仅允许此语义下的状态。"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "attendance",
+                    "description": "限定本分支的判定语义。"
+                  },
+                  "outcomes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "normal",
+                        "absent",
+                        "leave",
+                        "pending",
+                        "notRequired",
+                        "other",
+                        "unknown"
+                      ],
+                      "description": "该类判定的状态。"
+                    },
+                    "maxItems": 1,
+                    "description": "仅允许此语义下的状态。"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "attendance",
+                    "description": "限定本分支的判定语义。"
+                  },
+                  "outcomes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "late",
+                        "earlyLeave"
+                      ],
+                      "description": "该类判定的状态。"
+                    },
+                    "maxItems": 2,
+                    "description": "仅允许此语义下的状态。"
+                  }
+                }
+              }
+            ],
+            "description": "单个对象上的校方判定，允许同课多次点名。"
+          },
+          "description": "当前范围内的校方判定，可为空。"
+        }
+      },
+      "description": "校方判定。缺失表示此次没有提供此类数据。"
+    },
+    "nextCursor": {
+      "type": "string",
+      "minLength": 1,
+      "description": "同一查询的续页游标。缺失表示没有可用游标，不保证完整。"
+    }
+  },
+  "anyOf": [
+    {
+      "required": [
+        "events"
+      ]
+    },
+    {
+      "required": [
+        "results"
+      ]
+    }
+  ],
+  "description": "学校提供的操作流水、判定或两者。"
+}

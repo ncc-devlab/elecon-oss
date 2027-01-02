@@ -1,5 +1,7 @@
 # 通用签到源码模板
 
+本模板演示前台提交。只需查询操作流水、校方判定或统计时，参见[考勤只读实验契约](../../../docs/wiki/attendance-transport.md)。这些查询不需要本模板的相机、扫码和位置权限。
+
 这是可打包、可回归的 `@elecon/sdk` 开发模板，默认 `configured: false`，直接运行返回 `configuration_required`，不会访问示例站点或报告假成功。它不绑定学习通，也不实现或替代任何服务的人脸活体流程。
 
 实现真实学校时，先核实该服务的活动要求、账号、上传和只读核验接口，再替换 `configuration.origin`、认证及响应解析。模板中的 `.invalid` 域名不可真实提交；`configured: true` 只用于合成测试或完成实际适配后的源码。同步修改 `elecon.package.ts` 的学校、包版本与实际需要的 `deviceInputs`，再重新确认 digest。

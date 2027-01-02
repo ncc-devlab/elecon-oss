@@ -21,6 +21,46 @@
       "defaultTtlSeconds": null,
       "defaultPreload": false
     },
+    "attendance.records": {
+      "description": "查询考勤操作流水与校方判定",
+      "emits": {
+        "schema": "elecon.attendance.records",
+        "schemaVersion": "1.0"
+      },
+      "params": {
+        "schema": "elecon.params.attendance.records",
+        "schemaVersion": "1.0"
+      },
+      "foreground": false,
+      "cacheable": true,
+      "exclusive": false,
+      "shareable": true,
+      "sideEffect": false,
+      "jobTarget": false,
+      "retentionDays": 7,
+      "defaultTtlSeconds": 300,
+      "defaultPreload": false
+    },
+    "attendance.summary": {
+      "description": "查询考勤指标与校方结论",
+      "emits": {
+        "schema": "elecon.attendance.summary",
+        "schemaVersion": "1.0"
+      },
+      "params": {
+        "schema": "elecon.params.attendance.summary",
+        "schemaVersion": "1.0"
+      },
+      "foreground": false,
+      "cacheable": true,
+      "exclusive": false,
+      "shareable": true,
+      "sideEffect": false,
+      "jobTarget": false,
+      "retentionDays": 7,
+      "defaultTtlSeconds": 300,
+      "defaultPreload": false
+    },
     "calendar.academic": {
       "description": "获取校历",
       "emits": {
@@ -771,6 +811,26 @@
       "jobTarget": false,
       "retentionDays": 7,
       "defaultTtlSeconds": 86400,
+      "defaultPreload": false
+    },
+    "transport.schedule": {
+      "description": "查询校车定时班次与间隔服务",
+      "emits": {
+        "schema": "elecon.transport.schedule",
+        "schemaVersion": "1.0"
+      },
+      "params": {
+        "schema": "elecon.params.transport.schedule",
+        "schemaVersion": "1.0"
+      },
+      "foreground": false,
+      "cacheable": true,
+      "exclusive": false,
+      "shareable": true,
+      "sideEffect": false,
+      "jobTarget": false,
+      "retentionDays": 7,
+      "defaultTtlSeconds": 300,
       "defaultPreload": false
     }
   }

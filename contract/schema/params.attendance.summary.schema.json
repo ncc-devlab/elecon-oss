@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "elecon.params.attendance.summary",
+  "title": "attendance.summary 入参",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "term": {
+      "type": "string",
+      "minLength": 1,
+      "description": "来源学期标识。缺省沿用来源范围。"
+    },
+    "courseId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "校内课程标识。缺失时不可用同名课程推断。"
+    },
+    "teachingClassId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "校内教学班标识。缺失时不可按课程合班。"
+    },
+    "startDate": {
+      "type": "string",
+      "format": "date",
+      "description": "学校本地起始日（含）。缺省不指定下界。"
+    },
+    "endDate": {
+      "type": "string",
+      "format": "date",
+      "description": "学校本地截止日（含）。缺省不指定上界。"
+    },
+    "cursor": {
+      "type": "string",
+      "minLength": 1,
+      "description": "原查询的续页游标。缺省取首页。"
+    }
+  }
+}

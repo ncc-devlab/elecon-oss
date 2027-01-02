@@ -7,6 +7,7 @@
 | 主题 | 文档 |
 |---|---|
 | 从零创建、调试并打包第一个脚本 | [快速开始](quick-start.md) · [学校包开发指南](adapters-development.md) |
+| 考勤流水、判定、统计与校车时刻表 | [三项只读实验契约](attendance-transport.md) |
 | 用户交互时机与宿主调用触发矩阵 | [用户动线与触发逻辑](user-journey.md) |
 | 全局 `elecon` / `ctx` 端口、统一 `fetch`、内置标准库（`elecon:html` / `elecon:net` / `elecon:crypto`）与错误码 | [SDK 与宿主接口](sdk-and-host.md) |
 | `defineAdapter` 能力选项、`defineSetting` 与宿主策略的边界 | [能力选项与设置项](capability-options.md) |

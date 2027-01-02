@@ -1,0 +1,393 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "elecon.transport.schedule",
+  "title": "校车时刻与间隔表",
+  "type": "object",
+  "required": [
+    "scope",
+    "coverage"
+  ],
+  "properties": {
+    "scope": {
+      "type": "object",
+      "properties": {
+        "serviceDate": {
+          "type": "string",
+          "format": "date",
+          "description": "已确认的学校本地运营日。缺失时不宣称某日开行。"
+        },
+        "dayType": {
+          "type": "string",
+          "enum": [
+            "weekday",
+            "weekend",
+            "workday",
+            "holiday",
+            "other"
+          ],
+          "description": "适用日类型。缺失时仅按明确运营日解释。"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "来源适用条件原文，如寒假工作日。缺失时不推断调休规则。"
+        },
+        "timeZone": {
+          "type": "string",
+          "minLength": 1,
+          "description": "学校时区的 IANA 名称。缺失时不得用设备时区推算绝对时刻。"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "serviceDate"
+          ]
+        },
+        {
+          "required": [
+            "dayType"
+          ]
+        }
+      ],
+      "description": "实际适用条件。通用表不得回填请求中的具体日期。"
+    },
+    "coverage": {
+      "type": "string",
+      "enum": [
+        "complete",
+        "partial",
+        "unknown"
+      ],
+      "description": "当前返回内容对所述范围的覆盖程度。部分或未知时，空表不能证明没有记录。"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "departureTime"
+        ],
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "来源线路标识。缺失时不按同名线路合并。"
+          },
+          "fromCampus": {
+            "type": "string",
+            "minLength": 1,
+            "description": "始发校区名称。缺失时未知。"
+          },
+          "toCampus": {
+            "type": "string",
+            "minLength": 1,
+            "description": "目的校区名称。缺失时未知。"
+          },
+          "fromStop": {
+            "type": "string",
+            "minLength": 1,
+            "description": "始发站名。缺失时未知。"
+          },
+          "toStop": {
+            "type": "string",
+            "minLength": 1,
+            "description": "终点站名。缺失时未知。"
+          },
+          "lineName": {
+            "type": "string",
+            "minLength": 1,
+            "description": "线路原名。缺失时展示已知方向。"
+          },
+          "directionLabel": {
+            "type": "string",
+            "minLength": 1,
+            "description": "方向原文，如顺时针环线。缺失时由明确终点表示。"
+          },
+          "sourceRowId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "原表行标识。双向行可共用，不是班次唯一键。"
+          },
+          "boardingHint": {
+            "type": "string",
+            "minLength": 1,
+            "description": "乘车限制、预约或票务说明。缺失时未知。"
+          },
+          "remark": {
+            "type": "string",
+            "minLength": 1,
+            "description": "学校补充说明。缺失时省略。"
+          },
+          "tripId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "来源班次标识。缺失时不拼造。"
+          },
+          "departureTime": {
+            "type": "string",
+            "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$",
+            "description": "始发站本地发车时间 HH:mm。"
+          },
+          "dayOffset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "相对运营日的自然日偏移，次日为 1。缺省为当日。"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "changed",
+              "cancelled",
+              "unknown"
+            ],
+            "description": "学校标注的运行状态。缺失时未知。"
+          },
+          "stops": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "站名。"
+                },
+                "stopId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "来源站点标识。缺失时未知。"
+                },
+                "campus": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "所在校区。缺失时未知。"
+                },
+                "time": {
+                  "type": "string",
+                  "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$",
+                  "description": "本站本地时间 HH:mm。缺失时不得以始发时间代替。"
+                },
+                "dayOffset": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "相对运营日的自然日偏移，次日为 1。缺省为当日。"
+                },
+                "timeKind": {
+                  "type": "string",
+                  "enum": [
+                    "arrival",
+                    "departure",
+                    "unspecified"
+                  ],
+                  "description": "本站到达、发车或含义未标明。缺省视为含义未标明。"
+                },
+                "timeSource": {
+                  "type": "string",
+                  "enum": [
+                    "originDeparture",
+                    "station"
+                  ],
+                  "description": "始发时刻或站表。缺失时未知。"
+                },
+                "remark": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "乘车地点等来源说明。缺失时省略。"
+                }
+              },
+              "description": "按行车顺序排列的站点，允许重复经过同名站。"
+            },
+            "minItems": 1,
+            "description": "有序站表。缺失时仅使用明确的起终点。"
+          },
+          "stopCoverage": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "unknown"
+            ],
+            "description": "站表完整性。缺失时未知。"
+          },
+          "capacity": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "来源公布的座位容量。缺失时未知。"
+          },
+          "usedSeats": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "来源公布的已用座位。缺失时未知。"
+          },
+          "availableSeats": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "来源公布的剩余座位。缺失时不补算。"
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "directionLabel"
+            ]
+          },
+          {
+            "required": [
+              "toCampus"
+            ]
+          },
+          {
+            "required": [
+              "toStop"
+            ]
+          }
+        ],
+        "description": "单方向的计划班次。"
+      },
+      "description": "计划班次。缺失时仅提供间隔服务。"
+    },
+    "windows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "description"
+        ],
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "来源线路标识。缺失时不按同名线路合并。"
+          },
+          "fromCampus": {
+            "type": "string",
+            "minLength": 1,
+            "description": "始发校区名称。缺失时未知。"
+          },
+          "toCampus": {
+            "type": "string",
+            "minLength": 1,
+            "description": "目的校区名称。缺失时未知。"
+          },
+          "fromStop": {
+            "type": "string",
+            "minLength": 1,
+            "description": "始发站名。缺失时未知。"
+          },
+          "toStop": {
+            "type": "string",
+            "minLength": 1,
+            "description": "终点站名。缺失时未知。"
+          },
+          "lineName": {
+            "type": "string",
+            "minLength": 1,
+            "description": "线路原名。缺失时展示已知方向。"
+          },
+          "directionLabel": {
+            "type": "string",
+            "minLength": 1,
+            "description": "方向原文，如顺时针环线。缺失时由明确终点表示。"
+          },
+          "sourceRowId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "原表行标识。双向行可共用，不是班次唯一键。"
+          },
+          "boardingHint": {
+            "type": "string",
+            "minLength": 1,
+            "description": "乘车限制、预约或票务说明。缺失时未知。"
+          },
+          "remark": {
+            "type": "string",
+            "minLength": 1,
+            "description": "学校补充说明。缺失时省略。"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "description": "间隔或滚动发车原文。"
+          },
+          "startTime": {
+            "type": "string",
+            "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$",
+            "description": "服务开始时间 HH:mm。缺失时未知。"
+          },
+          "endTime": {
+            "type": "string",
+            "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$",
+            "description": "服务结束时间 HH:mm。缺失时未知。"
+          },
+          "endDayOffset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "结束日相对运营日的偏移。缺省为当日。"
+          },
+          "minIntervalMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "最短发车间隔（分钟）。缺失时未知。"
+          },
+          "maxIntervalMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "最长发车间隔（分钟）。缺失时未知。"
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "directionLabel"
+            ]
+          },
+          {
+            "required": [
+              "toCampus"
+            ]
+          },
+          {
+            "required": [
+              "toStop"
+            ]
+          }
+        ],
+        "description": "间隔发车服务，不生成具体班次。"
+      },
+      "description": "按间隔发车的服务。缺失时仅提供定时班次。"
+    },
+    "notice": {
+      "type": "string",
+      "minLength": 1,
+      "description": "来源临时调整或适用条件说明。缺失时不推定运行正常。"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "来源标明的最后更新时间。缺失时不以本地抓取时间代替。"
+    },
+    "nextCursor": {
+      "type": "string",
+      "minLength": 1,
+      "description": "同一查询的续页游标。缺失表示没有可用游标，不保证完整。"
+    }
+  },
+  "anyOf": [
+    {
+      "required": [
+        "items"
+      ]
+    },
+    {
+      "required": [
+        "windows"
+      ]
+    }
+  ],
+  "description": "按同一适用范围提供定时班次、间隔服务或两者。"
+}

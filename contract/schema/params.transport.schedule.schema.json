@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "elecon.params.transport.schedule",
+  "title": "transport.schedule 入参",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "serviceDate": {
+      "type": "string",
+      "format": "date",
+      "description": "学校本地运营日。缺省使用来源默认表。"
+    },
+    "dayType": {
+      "type": "string",
+      "enum": [
+        "weekday",
+        "weekend",
+        "workday",
+        "holiday",
+        "other"
+      ],
+      "description": "可选日类型。缺省不限定。"
+    },
+    "lineId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "来源线路标识。缺失时不按同名线路合并。"
+    },
+    "fromCampus": {
+      "type": "string",
+      "minLength": 1,
+      "description": "可选出发校区。缺省不限。"
+    },
+    "toCampus": {
+      "type": "string",
+      "minLength": 1,
+      "description": "可选目的校区。缺省不限。"
+    },
+    "fromStop": {
+      "type": "string",
+      "minLength": 1,
+      "description": "可选上车站。缺省不限。"
+    },
+    "toStop": {
+      "type": "string",
+      "minLength": 1,
+      "description": "可选下车站。缺省不限。"
+    },
+    "cursor": {
+      "type": "string",
+      "minLength": 1,
+      "description": "原查询的续页游标。缺省取首页。"
+    }
+  }
+}

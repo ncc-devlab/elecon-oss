@@ -478,6 +478,8 @@
                 "type": "string",
                 "enum": [
                   "account.session",
+                  "attendance.records",
+                  "attendance.summary",
                   "calendar.academic",
                   "card.balance",
                   "card.qr",
@@ -516,7 +518,8 @@
                   "query.controls",
                   "query.prefetch",
                   "schedule.week",
-                  "term.list"
+                  "term.list",
+                  "transport.schedule"
                 ]
               },
               "accountId": {
@@ -572,6 +575,8 @@
                 "minLength": 1,
                 "maxLength": 128,
                 "enum": [
+                  "attendance.records",
+                  "attendance.summary",
                   "calendar.academic",
                   "card.balance",
                   "card.transactions",
@@ -593,7 +598,8 @@
                   "notice.list",
                   "profile.me",
                   "schedule.week",
-                  "term.list"
+                  "term.list",
+                  "transport.schedule"
                 ]
               },
               "ttlSeconds": {

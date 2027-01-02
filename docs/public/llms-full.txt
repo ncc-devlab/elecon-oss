@@ -95,6 +95,7 @@ npx --no-install elecon verify ./my-school --json
 | 主题 | 文档 |
 |---|---|
 | 从零创建、调试并打包第一个脚本 | [快速开始](https://docs.elecon.app/guide/quick-start) · [学校包开发指南](https://docs.elecon.app/guide/adapters-development) |
+| 考勤流水、判定、统计与校车时刻表 | [三项只读实验契约](https://docs.elecon.app/guide/attendance-transport) |
 | 用户交互时机与宿主调用触发矩阵 | [用户动线与触发逻辑](https://docs.elecon.app/guide/user-journey) |
 | 全局 `elecon` / `ctx` 端口、统一 `fetch`、内置标准库（`elecon:html` / `elecon:net` / `elecon:crypto`）与错误码 | [SDK 与宿主接口](https://docs.elecon.app/guide/sdk-and-host) |
 | `defineAdapter` 能力选项、`defineSetting` 与宿主策略的边界 | [能力选项与设置项](https://docs.elecon.app/guide/capability-options) |
@@ -178,7 +179,7 @@ npx elecon verify ./my-school --json
 |---|---|---|
 | 最小合成模板 | [school-scripts/_template/](https://github.com/ncc-devlab/elecon-oss/tree/main/templates/) | 复制 HTTP、浏览器、签到、隧道、多语言、离线资产等骨架 |
 | 学校实现与测试 | [官方适配器仓库](https://github.com/ncc-devlab/elecon-adapters) | 学校插件、合成用例与协作规则 |
-| 标准契约与 SDK | [contract/](https://github.com/ncc-devlab/elecon-oss/tree/main/contract/) | 40 项标准能力的输入/输出 JSON Schema 与 TypeScript 声明（`@elecon/sdk` 导出 `defineAdapter`、`defineVariants`、`CapabilityFn<K>` 与 `@elecon/sdk/testing`） |
+| 标准契约与 SDK | [contract/](https://github.com/ncc-devlab/elecon-oss/tree/main/contract/) | 43 项标准能力的输入/输出 JSON Schema 与 TypeScript 声明（`@elecon/sdk` 导出 `defineAdapter`、`defineVariants`、`CapabilityFn<K>` 与 `@elecon/sdk/testing`） |
 | 打包、签名与脱敏工具 | `@elecon/cli` · `elecon scan` | 静态校验、Ed25519 签发与合成夹具隐私扫描 |
 
 ## 2. 从学校协议到可安装包
@@ -1652,6 +1653,8 @@ const pos = await elecon.ui.getCurrentPosition();  // WGS84 经纬度、精度�
 
 学校脚本统一交付为 `*.eleconpkg` 签名包，当前唯一容器格式为 `elecon-script/1`，业务清单固定 `sdkVersion = 1`。Ed25519 公钥绑定发布者身份，三段整数 `version` 决定同发布者升级顺序，用户审查后批准具体内容摘要 `digest`。
 
+当前宿主要求清单内每项能力均可识别。声明未知 ID、在能力上添加 `optional` 字段或提高 `sdkVersion` 都会导致整包拒绝。需要覆盖旧宿主时，保留只含已知能力的基础包，新增功能可用独立签名的同校扩展包交付。实测结果和可选能力设计讨论
+
 ## 包结构与签名规范
 
 ```text
@@ -1939,7 +1942,7 @@ host/1 event=script.http trace=<id> capability=grades.list method=GET elapsedMs=
 
 <!-- 40 项能力契约参考: https://docs.elecon.app/reference/capabilities -->
 
-# 能力契约参考（40 项）
+# 能力契约参考（43 项）
 
 本页由 `contract/script-capabilities.json` 自动生成（单基线 `schemaVersion = "1.0"`），与 `@elecon/cli` 内置的 `npx elecon schema --list` 保持 100% 一致。
 
@@ -1948,6 +1951,8 @@ host/1 event=script.http trace=<id> capability=grades.list method=GET elapsedMs=
 | 能力 ID | 说明 | 策略标记 | 默认 TTL | 参数 Schema | 输出 Schema |
 |---|---|---|---|---|---|
 | `account.session` | 脚本声明账号状态及显式登录；状态检查无交互，禁止预加载与缓存。 | 前台 · 独占 | — | [`params.account.session.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.account.session.schema.json) | [`account.session.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/account.session.schema.json) |
+| `attendance.records` | 查询考勤操作流水与校方判定 | 可缓存 | 300s | [`params.attendance.records.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.attendance.records.schema.json) | [`attendance.records.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/attendance.records.schema.json) |
+| `attendance.summary` | 查询考勤指标与校方结论 | 可缓存 | 300s | [`params.attendance.summary.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.attendance.summary.schema.json) | [`attendance.summary.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/attendance.summary.schema.json) |
 | `calendar.academic` | 获取校历 | 可缓存 · 默认预取 | 3600s | — | [`calendar.academic.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/calendar.academic.schema.json) |
 | `card.balance` | 获取一卡通余额 | 可缓存 · 默认预取 | 120s | — | [`card.balance.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/card.balance.schema.json) |
 | `card.qr` | 获取短时校园卡二维码图片 | — | — | — | [`card.qr.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/card.qr.schema.json) |
@@ -1987,6 +1992,7 @@ host/1 event=script.http trace=<id> capability=grades.list method=GET elapsedMs=
 | `query.prefetch` | 学校提供完整只读补齐计划 | — | — | [`params.query.prefetch.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.query.prefetch.schema.json) | [`query.prefetch.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/query.prefetch.schema.json) |
 | `schedule.week` | 获取指定周课表 | 可缓存 · 默认预取 | 900s | [`params.schedule.week.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.schedule.week.schema.json) | [`schedule.week.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/schedule.week.schema.json) |
 | `term.list` | 获取学年学期列表 | 可缓存 | 86400s | [`params.term.list.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.term.list.schema.json) | [`term.list.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/term.list.schema.json) |
+| `transport.schedule` | 查询校车定时班次与间隔服务 | 可缓存 | 300s | [`params.transport.schedule.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/params.transport.schedule.schema.json) | [`transport.schedule.schema.json`](https://github.com/ncc-devlab/elecon-oss/blob/main/contract/schema/transport.schedule.schema.json) |
 
 ---
 
